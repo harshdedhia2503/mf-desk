@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """
 Builds data/schemes.json from AMFI's public NAV files.
-Prints the reason for every failed download so problems are visible in the log.
+Tolerates small layout differences and prints a raw sample when it cannot read the file.
 """
 import datetime as dt
 import json
 import pathlib
+import re
 import sys
 import time
 import urllib.request
@@ -20,6 +21,8 @@ HEADERS = {
 OUT = pathlib.Path("data/schemes.json")
 MIN_SCHEMES = 5000
 PERIODS = (1, 3, 5)
+DATE_RE = re.compile(r"^\d{2}-[A-Za-z]{3}-\d{4}$")
+ISIN_RE = re.compile(r"^INF[A-Z0-9]{9}$")
 
 
 def fmt_date(d):
@@ -35,44 +38,67 @@ def get(url):
 
 
 def parse(text):
+    text = text.lstrip("\ufeff")
     rows, amc, category = {}, "", ""
     for raw in text.splitlines():
         line = raw.strip()
         if not line:
             continue
-        if ";" not in line:
+        fields = [f.strip() for f in re.split(r"[;|\t]", line)]
+        if len(fields) == 1:
             if "Scheme" in line:
                 category = line
             elif "Mutual Fund" in line:
                 amc = line
             continue
-        parts = [p.strip() for p in line.split(";")]
-        if len(parts) < 6 or not parts[0].isdigit():
+        if not fields[0].isdigit():
             continue
-        try:
-            nav = float(parts[4])
-        except ValueError:
+        di = None
+        for i, f in enumerate(fields):
+            if DATE_RE.match(f):
+                di = i
+        if di is None:
             continue
-        isin = parts[1] if parts[1] not in ("", "-") else parts[2]
-        rows[parts[0]] = {
-            "code": parts[0],
-            "isin": isin if isin not in ("", "-") else "",
-            "name": parts[3],
+        nav, ni = None, None
+        for j in range(di - 1, 0, -1):
+            try:
+                nav = float(fields[j])
+                ni = j
+                break
+            except ValueError:
+                continue
+        if nav is None:
+            continue
+        isin = next((f for f in fields[1:ni] if ISIN_RE.match(f)), "")
+        names = [f for f in fields[1:ni] if f and f not in ("-",) and not ISIN_RE.match(f)]
+        name = max(names, key=len) if names else ""
+        rows[fields[0]] = {
+            "code": fields[0],
+            "isin": isin,
+            "name": name,
             "amc": amc,
             "category": category,
             "nav": nav,
-            "navDate": parts[5],
+            "navDate": fields[di],
         }
     return rows
 
 
+def sample(text, n=5):
+    lines = [l for l in text.lstrip("\ufeff").splitlines() if l.strip()][:n]
+    for l in lines:
+        print("  RAW:", repr(l[:200]))
+
+
 def fetch_latest():
     try:
-        rows = parse(get(NAV_LATEST))
+        text = get(NAV_LATEST)
+        rows = parse(text)
         if len(rows) >= MIN_SCHEMES:
             nd = next(iter(rows.values()))["navDate"]
             return dt.datetime.strptime(nd, "%d-%b-%Y").date(), rows
         print(f"NAVAll.txt parsed only {len(rows)} schemes")
+        sample(text)
     except Exception as e:
         print(f"NAVAll.txt failed: {type(e).__name__}: {e}")
     return fetch_nearest(dt.date.today())
@@ -88,14 +114,16 @@ def fetch_nearest(d, back=7):
                 try:
                     text = get(NAV_DATED.format(fmt_date(day)))
                     break
-                except Exception as e:
+                except Exception:
                     if attempt == 1:
                         raise
                     time.sleep(3)
             rows = parse(text)
             if rows:
                 return day, rows
-            errors.append(f"{day}: file had no scheme rows")
+            print(f"{day}: no rows parsed")
+            sample(text)
+            errors.append(f"{day}: no rows parsed")
         except Exception as e:
             errors.append(f"{day}: {type(e).__name__}: {e}")
     raise RuntimeError("no usable NAV file. Reasons: " + " | ".join(errors))

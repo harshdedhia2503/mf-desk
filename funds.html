@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fund Finder (Internal)</title>
+<style>
+  :root { --ink:#1b2333; --muted:#6a7387; --line:#e1e5ee; --bg:#f4f6fa; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#12203a; color:#fff; padding:16px 22px; }
+  header h1 { margin:0; font-size:19px; }
+  header p { margin:4px 0 0; font-size:12.5px; opacity:.8; }
+  main { max-width:1100px; margin:0 auto; padding:18px; }
+  .panel { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; }
+  .controls { display:grid; grid-template-columns:2fr 1fr 1fr; gap:10px; margin-bottom:12px; }
+  @media (max-width:760px){ .controls { grid-template-columns:1fr; } }
+  input, select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:7px; font:inherit; font-size:14px; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th, td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; }
+  td.num, th.num { text-align:right; white-space:nowrap; }
+  .muted { color:var(--muted); font-size:12.5px; }
+  .note { font-size:12px; color:var(--muted); margin-top:10px; }
+  .wrap { max-height:70vh; overflow:auto; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Fund Finder</h1>
+  <p>Every mutual fund scheme in AMFI's daily NAV file, with NAV and 1, 3 and 5 year returns (CAGR). Reference data for advisers, not a recommendation.</p>
+</header>
+<main>
+  <div class="panel">
+    <div class="controls">
+      <input id="q" type="search" placeholder="Search scheme name, AMC or ISIN">
+      <select id="cat"><option value="">All categories</option></select>
+      <select id="sort">
+        <option value="name">Sort: name</option>
+        <option value="r3">Sort: 3y return (high first)</option>
+        <option value="r5">Sort: 5y return (high first)</option>
+        <option value="r1">Sort: 1y return (high first)</option>
+      </select>
+    </div>
+    <div class="muted" id="status">Loading data...</div>
+    <div class="wrap">
+      <table>
+        <thead><tr>
+          <th>Scheme</th><th>AMC</th><th class="num">NAV</th><th class="num">1y</th><th class="num">3y</th><th class="num">5y</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <p class="note" id="foot"></p>
+  </div>
+</main>
+<script>
+let all = [];
+const $ = id => document.getElementById(id);
+const pct = v => v === null || v === undefined ? "n/a" : v.toFixed(2) + "%";
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+
+function render() {
+  const q = $("q").value.trim().toLowerCase();
+  const cat = $("cat").value;
+  const sort = $("sort").value;
+  let list = all.filter(s =>
+    (!cat || s.category === cat) &&
+    (!q || (s.name + " " + s.amc + " " + s.isin + " " + s.code).toLowerCase().includes(q)));
+  if (sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
+  else list.sort((a, b) => (b[sort] ?? -Infinity) - (a[sort] ?? -Infinity));
+  const shown = list.slice(0, 500);
+  $("rows").innerHTML = shown.map(s => `<tr>
+      <td>${esc(s.name)}</td><td class="muted">${esc(s.amc)}</td>
+      <td class="num">${s.nav.toFixed(2)}</td>
+      <td class="num">${pct(s.r1)}</td><td class="num">${pct(s.r3)}</td><td class="num">${pct(s.r5)}</td></tr>`).join("");
+  $("status").textContent = `${list.length} schemes match${list.length > shown.length ? " (showing first 500, refine the search)" : ""}.`;
+}
+
+fetch("data/schemes.json", { cache: "no-store" })
+  .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
+  .then(d => {
+    all = d.schemes;
+    const cats = [...new Set(all.map(s => s.category).filter(Boolean))].sort();
+    $("cat").insertAdjacentHTML("beforeend", cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(""));
+    $("foot").textContent = `NAV date ${d.navDate}. Data generated ${d.generated}. Returns are CAGR computed from NAVs on ${d.returnsFrom["1"]}, ${d.returnsFrom["3"]} and ${d.returnsFrom["5"]}. Past returns do not predict future returns.`;
+    render();
+  })
+  .catch(e => { $("status").textContent = "Could not load data/schemes.json (" + e.message + ")."; });
+
+["q", "cat", "sort"].forEach(id => $(id).addEventListener("input", render));
+</script>
+</body>
+</html>

@@ -22,6 +22,7 @@ MIN_SCHEMES = 5000
 PERIODS = (1, 3, 5)
 DATE_RE = re.compile(r"^\d{2}-[A-Za-z]{3}-\d{4}$")
 ISIN_RE = re.compile(r"^INF[A-Z0-9]{9}$")
+SKIPPED = []
 
 
 def fmt_date(d):
@@ -57,6 +58,8 @@ def parse(text):
             if DATE_RE.match(f):
                 di = i
         if di is None:
+            if len(SKIPPED) < 6:
+                SKIPPED.append(("no date", line[:160]))
             continue
         nav, ni = None, None
         for j in range(di - 1, 0, -1):
@@ -67,6 +70,8 @@ def parse(text):
             except ValueError:
                 continue
         if nav is None:
+            if len(SKIPPED) < 6:
+                SKIPPED.append(("no NAV", line[:160]))
             continue
         isin = next((f for f in fields[1:ni] if ISIN_RE.match(f)), "")
         names = [f for f in fields[1:ni] if f and f not in ("-",) and not ISIN_RE.match(f)]
@@ -148,14 +153,16 @@ def build(fetch_now=fetch_latest, fetch_past=fetch_nearest):
         raise SystemExit(f"latest file has only {len(now)} schemes; keeping previous data")
     past = {}
     for y in PERIODS:
+        SKIPPED.clear()
         try:
             _, past[y] = fetch_past(years_before(d_now, y))
         except RuntimeError as e:
             print(f"warning: no {y}y NAV file: {e}", file=sys.stderr)
             past[y] = {}
-    for y in PERIODS:
         matched = sum(1 for c in now if c in past[y])
         print(f"matched {y}y: {matched} of {len(now)} current schemes; old file had {len(past[y])} schemes")
+        if SKIPPED:
+            print(f"skipped examples for {y}y: {SKIPPED[:6]}")
     schemes = []
     for code, row in now.items():
         item = {

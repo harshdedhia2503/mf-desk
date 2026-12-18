@@ -1,117 +1,167 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Fund Finder (Internal)</title>
-<style>
-  :root { --ink:#1b2333; --muted:#6a7387; --line:#e1e5ee; --bg:#f4f6fa; }
-  * { box-sizing:border-box; }
-  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
-  header { background:#12203a; color:#fff; padding:16px 22px; }
-  header h1 { margin:0; font-size:19px; }
-  header p { margin:4px 0 0; font-size:12.5px; opacity:.8; }
-  main { max-width:1100px; margin:0 auto; padding:18px; }
-  .panel { background:#fff; border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
-  .controls { display:grid; grid-template-columns:2fr 1fr 1fr; gap:10px; margin-bottom:12px; }
-  @media (max-width:760px){ .controls { grid-template-columns:1fr; } }
-  input, select { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:7px; font:inherit; font-size:14px; }
-  table { width:100%; border-collapse:collapse; font-size:13.5px; }
-  th, td { text-align:left; padding:7px 6px; border-bottom:1px solid var(--line); }
-  th { color:var(--muted); font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; }
-  td.num, th.num { text-align:right; white-space:nowrap; }
-  tr.pick { cursor:pointer; }
-  tr.pick:hover { background:#f4f8ff; }
-  .muted { color:var(--muted); font-size:12.5px; }
-  .big { font-size:20px; font-weight:650; }
-  .grid3 { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-top:10px; }
-  .box { border:1px solid var(--line); border-radius:9px; padding:10px; text-align:center; }
-  .wrap { max-height:62vh; overflow:auto; }
-</style>
-</head>
-<body>
-<header>
-  <h1>Fund Finder</h1>
-  <p>Every mutual fund scheme. Click a fund to see its 1, 3 and 5 year returns. Reference data for advisers, not a recommendation.</p>
-</header>
-<main>
-  <div class="panel" id="detail">
-    <div class="muted">Click any fund in the list below to see its 1, 3 and 5 year returns.</div>
-  </div>
-  <div class="panel">
-    <div class="controls">
-      <input id="q" type="search" placeholder="Search scheme name, AMC or ISIN">
-      <select id="cat"><option value="">All categories</option></select>
-      <select id="sort">
-        <option value="name">Sort: name</option>
-        <option value="nav">Sort: NAV (high first)</option>
-        <option value="r3">Sort: 3y return (high first)</option>
-        <option value="r5">Sort: 5y return (high first)</option>
-      </select>
-    </div>
-    <div class="muted" id="status">Loading data...</div>
-    <div class="wrap">
-      <table>
-        <thead><tr><th>Scheme</th><th>AMC</th><th class="num">NAV</th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-    </div>
-  </div>
-</main>
-<script>
-let all = [];
-const $ = id => document.getElementById(id);
-const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const pctTxt = v => (v === null || v === undefined) ? "n/a" : v.toFixed(2) + "%";
+#!/usr/bin/env python3
+"""
+Builds data/schemes.json:
+  - latest NAV and scheme list from AMFI's public NAVAll.txt
+  - 1, 3 and 5 year returns for every scheme, calculated from its full NAV history
+    on mfapi.in (a free public API), so the browser never has to call it.
+"""
+import concurrent.futures as cf
+import datetime as dt
+import json
+import pathlib
+import re
+import time
+import urllib.request
 
-function render() {
-  const q = $("q").value.trim().toLowerCase();
-  const cat = $("cat").value;
-  const sort = $("sort").value;
-  let list = all.filter(s =>
-    (!cat || s.category === cat) &&
-    (!q || (s.name + " " + s.amc + " " + s.isin + " " + s.code).toLowerCase().includes(q)));
-  if (sort === "name") list.sort((a, b) => a.name.localeCompare(b.name));
-  else if (sort === "nav") list.sort((a, b) => b.nav - a.nav);
-  else list.sort((a, b) => (b[sort] ?? -Infinity) - (a[sort] ?? -Infinity));
-  const shown = list.slice(0, 500);
-  $("rows").innerHTML = shown.map(s => `<tr class="pick" data-code="${esc(s.code)}">
-      <td>${esc(s.name)}</td><td class="muted">${esc(s.amc)}</td>
-      <td class="num">${s.nav.toFixed(2)}</td></tr>`).join("");
-  $("status").textContent = `${list.length} schemes match${list.length > shown.length ? " (showing first 500, refine the search)" : ""}.`;
+NAV_LATEST = "https://portal.amfiindia.com/spages/NAVAll.txt"
+HISTORY = "https://api.mfapi.in/mf/{}"
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
+    "Accept": "application/json,text/plain,*/*",
 }
+OUT = pathlib.Path("data/schemes.json")
+MIN_SCHEMES = 5000
+PERIODS = (1, 3, 5)
+WORKERS = 8
+MAX_SECONDS = 4.5 * 3600
+DATE_RE = re.compile(r"^\d{2}-[A-Za-z]{3}-\d{4}$")
+ISIN_RE = re.compile(r"^INF[A-Z0-9]{9}$")
+START = time.time()
 
-function showFund(code) {
-  const s = all.find(x => x.code === code);
-  if (!s) return;
-  $("detail").innerHTML = `
-    <div class="big">${esc(s.name)}</div>
-    <div class="muted">${esc(s.amc)} · ${esc(s.category)} · NAV ${s.nav.toFixed(2)} on ${esc(s.navDate)}</div>
-    <div class="grid3">
-      <div class="box"><div class="muted">1 year</div><div class="big">${pctTxt(s.r1)}</div></div>
-      <div class="box"><div class="muted">3 years (CAGR)</div><div class="big">${pctTxt(s.r3)}</div></div>
-      <div class="box"><div class="muted">5 years (CAGR)</div><div class="big">${pctTxt(s.r5)}</div></div>
-    </div>
-    <p class="muted">Calculated from the fund's full NAV history. n/a means the fund did not exist on that date. Past returns do not predict future returns.</p>`;
-}
 
-$("rows").addEventListener("click", e => {
-  const tr = e.target.closest("tr[data-code]");
-  if (tr) showFund(tr.dataset.code);
-});
+def get(url, timeout=30):
+    req = urllib.request.Request(url, headers=HEADERS)
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read().decode("utf-8", errors="replace")
 
-fetch("data/schemes.json", { cache: "no-store" })
-  .then(r => { if (!r.ok) throw new Error("HTTP " + r.status); return r.json(); })
-  .then(d => {
-    all = d.schemes;
-    const cats = [...new Set(all.map(s => s.category).filter(Boolean))].sort();
-    $("cat").insertAdjacentHTML("beforeend", cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join(""));
-    $("status").textContent = `NAV date ${d.navDate}. Returns calculated ${d.generated}.`;
-    render();
-  })
-  .catch(e => { $("status").textContent = "Could not load data/schemes.json (" + e.message + ")."; });
 
-["q", "cat", "sort"].forEach(id => $(id).addEventListener("input", render));
-</script>
-</body>
-</html>
+def parse_latest(text):
+    text = text.lstrip("\ufeff")
+    rows, amc, category = {}, "", ""
+    for raw in text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        fields = [f.strip() for f in re.split(r"[;|\t]", line)]
+        if len(fields) == 1:
+            if "Scheme" in line:
+                category = line
+            elif "Mutual Fund" in line:
+                amc = line
+            continue
+        if not fields[0].isdigit():
+            continue
+        di = None
+        for i, f in enumerate(fields):
+            if DATE_RE.match(f):
+                di = i
+        if di is None:
+            continue
+        nav, ni = None, None
+        for j in range(di - 1, 0, -1):
+            try:
+                nav = float(fields[j])
+                ni = j
+                break
+            except ValueError:
+                continue
+        if nav is None:
+            continue
+        isin = next((f for f in fields[1:ni] if ISIN_RE.match(f)), "")
+        names = [f for f in fields[1:ni] if f and f != "-" and not ISIN_RE.match(f)]
+        rows[fields[0]] = {
+            "code": fields[0], "isin": isin,
+            "name": max(names, key=len) if names else "",
+            "amc": amc, "category": category,
+            "nav": nav, "navDate": fields[di],
+        }
+    return rows
+
+
+def years_before(d, y):
+    try:
+        return d.replace(year=d.year - y)
+    except ValueError:
+        return d.replace(year=d.year - y, day=28)
+
+
+def cagr_pct(now, then, years):
+    if not then or then <= 0 or not now:
+        return None
+    return round(((now / then) ** (1 / years) - 1) * 100, 2)
+
+
+def returns_for(code, latest_nav, latest_date):
+    empty = {f"r{y}": None for y in PERIODS}
+    if time.time() - START > MAX_SECONDS:
+        return empty
+    for attempt in range(2):
+        try:
+            data = json.loads(get(HISTORY.format(code)))
+            entries = []
+            for e in data.get("data", []):
+                try:
+                    d = dt.datetime.strptime(e["date"], "%d-%m-%Y").date()
+                    v = float(e["nav"])
+                    if v > 0:
+                        entries.append((d, v))
+                except (KeyError, ValueError):
+                    continue
+            entries.sort(reverse=True)
+            out = {}
+            for y in PERIODS:
+                target = years_before(latest_date, y)
+                then = next((v for d, v in entries if d <= target), None)
+                out[f"r{y}"] = cagr_pct(latest_nav, then, y)
+            return out
+        except Exception:
+            if attempt == 1:
+                return empty
+            time.sleep(2)
+    return empty
+
+
+def main():
+    text = get(NAV_LATEST)
+    now = parse_latest(text)
+    if len(now) < MIN_SCHEMES:
+        raise SystemExit(f"latest file has only {len(now)} schemes; keeping previous data")
+    d_now = dt.datetime.strptime(next(iter(now.values()))["navDate"], "%d-%b-%Y").date()
+    print(f"{len(now)} schemes, NAV date {d_now}")
+
+    codes = list(now)
+    results = {}
+    done = 0
+    with cf.ThreadPoolExecutor(max_workers=WORKERS) as ex:
+        futures = {ex.submit(returns_for, c, now[c]["nav"], d_now): c for c in codes}
+        for f in cf.as_completed(futures):
+            results[futures[f]] = f.result()
+            done += 1
+            if done % 1000 == 0:
+                print(f"progress: {done} of {len(codes)} processed, {int(time.time() - START)}s elapsed")
+    with_r1 = sum(1 for r in results.values() if r.get("r1") is not None)
+    with_r3 = sum(1 for r in results.values() if r.get("r3") is not None)
+    print(f"returns available: 1y for {with_r1}, 3y for {with_r3} of {len(codes)} schemes")
+
+    schemes = []
+    for code, row in now.items():
+        item = {k: row[k] for k in ("code", "name", "amc", "category", "isin", "nav", "navDate")}
+        item.update(results.get(code, {f"r{y}": None for y in PERIODS}))
+        schemes.append(item)
+    schemes.sort(key=lambda s: (s["amc"], s["name"]))
+    data = {
+        "generated": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "navDate": str(d_now),
+        "count": len(schemes),
+        "returnsFrom": {str(y): str(years_before(d_now, y)) for y in PERIODS},
+        "schemes": schemes,
+    }
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    tmp = OUT.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    tmp.replace(OUT)
+    print(f"wrote {len(schemes)} schemes to {OUT} in {int(time.time() - START)}s")
+
+
+if __name__ == "__main__":
+    main()

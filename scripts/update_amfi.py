@@ -119,7 +119,7 @@ def risk_stats(entries, latest_date, years=5):
 
 
 def returns_for(code, latest_nav, latest_date):
-    empty = {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None}
+    empty = {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "fullName": ""}
     if time.time() - START > MAX_SECONDS:
         return empty
     for attempt in range(2):
@@ -141,6 +141,8 @@ def returns_for(code, latest_nav, latest_date):
                 then = next((v for d, v in entries if d <= target), None)
                 out[f"r{y}"] = cagr_pct(latest_nav, then, y)
             out.update(risk_stats(entries, latest_date))
+            meta_name = (data.get("meta") or {}).get("scheme_name") or ""
+            out["fullName"] = meta_name.strip()
             return out
         except Exception:
             if attempt == 1:
@@ -174,7 +176,11 @@ def main():
     schemes = []
     for code, row in now.items():
         item = {k: row[k] for k in ("code", "name", "amc", "category", "isin", "nav", "navDate")}
-        item.update(results.get(code, {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None}))
+        res = results.get(code, {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "fullName": ""})
+        full = res.pop("fullName", "")
+        if full:
+            item["name"] = full
+        item.update(res)
         schemes.append(item)
     schemes.sort(key=lambda s: (s["amc"], s["name"]))
     data = {

@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """
 Builds data/schemes.json from AMFI's public NAV files.
-Tolerates small layout differences and prints a raw sample when it cannot read the file.
 """
 import datetime as dt
 import json
@@ -120,6 +119,7 @@ def fetch_nearest(d, back=7):
                     time.sleep(3)
             rows = parse(text)
             if rows:
+                print(f"using NAV file for {day} (wanted {d}): {len(rows)} schemes")
                 return day, rows
             print(f"{day}: no rows parsed")
             sample(text)
@@ -153,6 +153,9 @@ def build(fetch_now=fetch_latest, fetch_past=fetch_nearest):
         except RuntimeError as e:
             print(f"warning: no {y}y NAV file: {e}", file=sys.stderr)
             past[y] = {}
+    for y in PERIODS:
+        matched = sum(1 for c in now if c in past[y])
+        print(f"matched {y}y: {matched} of {len(now)} current schemes; old file had {len(past[y])} schemes")
     schemes = []
     for code, row in now.items():
         item = {

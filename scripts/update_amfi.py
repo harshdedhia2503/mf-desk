@@ -91,8 +91,35 @@ def cagr_pct(now, then, years):
     return round(((now / then) ** (1 / years) - 1) * 100, 2)
 
 
+def month_end_navs(entries):
+    """Last available NAV of each calendar month, oldest first. entries: [(date, nav)] newest first."""
+    by_month = {}
+    for d, v in sorted(entries):  # oldest first
+        by_month[(d.year, d.month)] = v  # later days overwrite earlier ones
+    return [by_month[k] for k in sorted(by_month)]
+
+
+def risk_stats(entries, latest_date, years=5):
+    """Annualised volatility (%) and maximum fall (%) of month-end NAVs over the last `years` years."""
+    start = years_before(latest_date, years)
+    window = [(d, v) for d, v in entries if start <= d <= latest_date]
+    navs = month_end_navs(window)
+    if len(navs) < 24:  # need at least two years of monthly points
+        return {"vol5": None, "mdd5": None}
+    rets = [b / a - 1 for a, b in zip(navs, navs[1:]) if a > 0]
+    n = len(rets)
+    mean = sum(rets) / n
+    var = sum((r - mean) ** 2 for r in rets) / (n - 1)
+    vol = round(var ** 0.5 * (12 ** 0.5) * 100, 2)
+    peak, mdd = navs[0], 0.0
+    for v in navs:
+        peak = max(peak, v)
+        mdd = min(mdd, v / peak - 1)
+    return {"vol5": vol, "mdd5": round(mdd * 100, 2)}
+
+
 def returns_for(code, latest_nav, latest_date):
-    empty = {f"r{y}": None for y in PERIODS}
+    empty = {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None}
     if time.time() - START > MAX_SECONDS:
         return empty
     for attempt in range(2):
@@ -113,6 +140,7 @@ def returns_for(code, latest_nav, latest_date):
                 target = years_before(latest_date, y)
                 then = next((v for d, v in entries if d <= target), None)
                 out[f"r{y}"] = cagr_pct(latest_nav, then, y)
+            out.update(risk_stats(entries, latest_date))
             return out
         except Exception:
             if attempt == 1:
@@ -146,7 +174,7 @@ def main():
     schemes = []
     for code, row in now.items():
         item = {k: row[k] for k in ("code", "name", "amc", "category", "isin", "nav", "navDate")}
-        item.update(results.get(code, {f"r{y}": None for y in PERIODS}))
+        item.update(results.get(code, {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None}))
         schemes.append(item)
     schemes.sort(key=lambda s: (s["amc"], s["name"]))
     data = {

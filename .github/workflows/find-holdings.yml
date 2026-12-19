@@ -10,7 +10,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Search AMFI page code for portfolio addresses
+      - name: Show code around portfolio disclosure requests
         run: |
           python - <<'EOF'
           import re, urllib.request
@@ -18,22 +18,35 @@ jobs:
           def get(u):
               return urllib.request.urlopen(urllib.request.Request(u, headers=H), timeout=60).read().decode("utf-8", "replace")
           page = get("https://www.amfiindia.com/online-center/portfolio-disclosure")
-          print("PAGE LENGTH:", len(page))
           srcs = re.findall(r'(?:src|href)="([^"]+\.js[^"]*)"', page)
-          print("SCRIPTS FOUND:", len(srcs))
-          found = set()
-          for s in srcs[:40]:
+          print("SCRIPTS:", len(srcs))
+          keys = re.compile(r'amc_monthly|monthly_portfolio|populate|portfolio-disclosure|disclosure', re.I)
+          seen = set()
+          for s in srcs:
               url = s if s.startswith("http") else "https://www.amfiindia.com" + (s if s.startswith("/") else "/" + s)
               try:
                   code = get(url)
               except Exception as e:
                   print("skip", url, e)
                   continue
-              for m in re.findall(r'["\'](/?api/[^"\'\s]{3,120})["\']', code):
-                  found.add(m)
-              for m in re.findall(r'["\']([^"\']*(?:portfolio|holding|disclos)[^"\']{0,80})["\']', code, re.I):
-                  if len(m) < 160:
-                      found.add("TEXT: " + m)
-          for f in sorted(found)[:200]:
-              print("FOUND:", f)
+              for m in keys.finditer(code):
+                  ctx = code[max(0, m.start()-150):m.end()+150]
+                  ctx = re.sub(r'\s+', ' ', ctx)
+                  if ctx in seen:
+                      continue
+                  seen.add(ctx)
+                  print("CTX:", ctx)
+                  if len(seen) >= 60:
+                      break
+              if len(seen) >= 60:
+                  break
+          print("POST MATCHES:")
+          for s in srcs:
+              url = s if s.startswith("http") else "https://www.amfiindia.com" + (s if s.startswith("/") else "/" + s)
+              try:
+                  code = get(url)
+              except Exception:
+                  continue
+              for m in re.finditer(r'method\s*:\s*["\']POST["\']', code):
+                  print("POST:", re.sub(r'\s+', ' ', code[max(0, m.start()-200):m.end()+200]))
           EOF

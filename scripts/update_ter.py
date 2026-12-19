@@ -1,9 +1,5 @@
-#!/usr/bin/env python3
-"""
-Saves AMFI's expense ratio (TER) records for open-ended mutual fund schemes to data/ter.json.
-Step 1 only: keeps the records exactly as AMFI returns them, and logs the field names,
-so the planner can be mapped to them with confirmed names.
-"""
+
+    #!/usr/bin/env python3
 import datetime as dt
 import json
 import pathlib
@@ -12,6 +8,13 @@ import sys
 from amfipy import TERClient
 
 OUT = pathlib.Path("data/ter.json")
+CATEGORIES = [
+    "Equity Scheme",
+    "Debt Scheme",
+    "Hybrid Scheme",
+    "Other Scheme",
+    "Solution Oriented Scheme",
+]
 
 
 def financial_year(today):
@@ -26,11 +29,17 @@ def main():
     if not months:
         raise SystemExit(f"No TER months listed for {year}; keeping previous data")
     month = months[0]["MonthNumber"]
-    rows = client.fetch(month=month, fund_type="Open Ended")
-    if not isinstance(rows, list) or len(rows) < 1000:
-        raise SystemExit(f"Only {len(rows) if isinstance(rows, list) else 'no'} TER rows for {month}; keeping previous data")
+    rows = []
+    for cat in CATEGORIES:
+        part = client.fetch(month=month, category=cat, fund_type="-1")
+        n = len(part) if isinstance(part, list) else 0
+        print(f"{cat}: {n} rows")
+        if isinstance(part, list):
+            rows.extend(part)
+    if len(rows) < 100:
+        raise SystemExit(f"Only {len(rows)} TER rows in total; keeping previous data")
     keys = sorted({k for r in rows for k in r.keys()})
-    print("TER month:", month, "| rows:", len(rows))
+    print("TER month:", month, "| total rows:", len(rows))
     print("FIELDS:", keys)
     print("FIRST ROW:", json.dumps(rows[0], ensure_ascii=False)[:800])
     OUT.parent.mkdir(parents=True, exist_ok=True)

@@ -118,8 +118,18 @@ def risk_stats(entries, latest_date, years=5):
     return {"vol5": vol, "mdd5": round(mdd * 100, 2)}
 
 
+def months_before(d, m):
+    idx = d.year * 12 + (d.month - 1) - m
+    y, mo = divmod(idx, 12)
+    return dt.date(y, mo + 1, min(d.day, 28))
+
+
+def nav_on_or_before(entries, day):
+    return next((v for d, v in entries if d <= day), None)
+
+
 def returns_for(code, latest_nav, latest_date):
-    empty = {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "fullName": ""}
+    empty = {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "r3_12": None, "r3_24": None, "fullName": ""}
     if time.time() - START > MAX_SECONDS:
         return empty
     for attempt in range(2):
@@ -141,6 +151,12 @@ def returns_for(code, latest_nav, latest_date):
                 then = next((v for d, v in entries if d <= target), None)
                 out[f"r{y}"] = cagr_pct(latest_nav, then, y)
             out.update(risk_stats(entries, latest_date))
+            # Rolling 3-year returns ending 12 and 24 months ago, so ranking is not based on one window
+            for lag in (12, 24):
+                end = months_before(latest_date, lag)
+                v_end = nav_on_or_before(entries, end)
+                v_start = nav_on_or_before(entries, years_before(end, 3))
+                out[f"r3_{lag}"] = cagr_pct(v_end, v_start, 3)
             meta_name = (data.get("meta") or {}).get("scheme_name") or ""
             out["fullName"] = meta_name.strip()
             return out
@@ -176,7 +192,7 @@ def main():
     schemes = []
     for code, row in now.items():
         item = {k: row[k] for k in ("code", "name", "amc", "category", "isin", "nav", "navDate")}
-        res = results.get(code, {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "fullName": ""})
+        res = results.get(code, {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "r3_12": None, "r3_24": None, "fullName": ""})
         full = res.pop("fullName", "")
         if full:
             item["name"] = full

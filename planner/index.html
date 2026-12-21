@@ -166,6 +166,7 @@
   <section class="hidden" id="p5">
     <div class="card">
       <div class="kpis" id="kpis"></div>
+      <h2 id="clientTitle" style="margin-top:0"></h2>
     </div>
 
     <div class="grid" style="margin-bottom:14px">
@@ -644,6 +645,7 @@ function plan() {
 
   // KPIs
   const kcol = out.riskCap >= 60 ? "" : "";
+ $("clientTitle").textContent = ($("clientName").value.trim() ? "Plan for " + $("clientName").value.trim() : "Plan");
   $("kpis").innerHTML = `
     <div class="kpi"><div class="lbl">Capacity to take risk</div><div class="big">${out.capacity.score}/100</div><div class="muted">Life situation</div></div>
     <div class="kpi"><div class="lbl">Willingness</div><div class="big">${out.tolerance.toFixed(0)}/100</div><div class="muted">From the risk answers</div></div>

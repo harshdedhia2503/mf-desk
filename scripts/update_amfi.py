@@ -2,8 +2,8 @@
 """
 Builds data/schemes.json:
   - latest NAV and scheme list from AMFI's public NAVAll.txt
-  - 1, 3 and 5 year returns for every scheme, calculated from its full NAV history
-    on mfapi.in (a free public API), so the browser never has to call it.
+  - 1, 3, 5, 7 and 10 year returns, since-launch returns, and risk figures for every scheme,
+    calculated from its full NAV history on mfapi.in (a free public API), so the browser never has to call it.
 """
 import concurrent.futures as cf
 import datetime as dt
@@ -21,7 +21,7 @@ HEADERS = {
 }
 OUT = pathlib.Path("data/schemes.json")
 MIN_SCHEMES = 5000
-PERIODS = (1, 3, 5)
+PERIODS = (1, 3, 5, 7, 10)
 WORKERS = 8
 MAX_SECONDS = 4.5 * 3600
 DATE_RE = re.compile(r"^\d{2}-[A-Za-z]{3}-\d{4}$")
@@ -145,6 +145,17 @@ def avail_stats(entries, latest_date, latest_nav):
             "since_years": round(since, 2), "r_since": r_since}
 
 
+def inception_stats(entries, latest_nav, latest_date):
+    """Annualised return since the first NAV on record, and how many years that covers."""
+    if not entries:
+        return {"r_inc": None, "inc_years": None}
+    first_date, first_nav = min(entries)
+    years = (latest_date - first_date).days / 365.25
+    if years < 1:
+        return {"r_inc": None, "inc_years": round(years, 2)}
+    return {"r_inc": cagr_pct(latest_nav, first_nav, years), "inc_years": round(years, 2)}
+
+
 def months_before(d, m):
     idx = d.year * 12 + (d.month - 1) - m
     y, mo = divmod(idx, 12)
@@ -156,7 +167,7 @@ def nav_on_or_before(entries, day):
 
 
 def returns_for(code, latest_nav, latest_date):
-    empty = {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "r3_12": None, "r3_24": None, "vol_avail": None, "mdd_avail": None, "since_years": None, "r_since": None, "fullName": ""}
+    empty = {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "r3_12": None, "r3_24": None, "vol_avail": None, "mdd_avail": None, "since_years": None, "r_since": None, "r_inc": None, "inc_years": None, "fullName": ""}
     if time.time() - START > MAX_SECONDS:
         return empty
     for attempt in range(2):
@@ -179,6 +190,7 @@ def returns_for(code, latest_nav, latest_date):
                 out[f"r{y}"] = cagr_pct(latest_nav, then, y)
             out.update(risk_stats(entries, latest_date))
             out.update(avail_stats(entries, latest_date, latest_nav))
+            out.update(inception_stats(entries, latest_nav, latest_date))
             # Rolling 3-year returns ending 12 and 24 months ago, so ranking is not based on one window
             for lag in (12, 24):
                 end = months_before(latest_date, lag)
@@ -215,12 +227,13 @@ def main():
                 print(f"progress: {done} of {len(codes)} processed, {int(time.time() - START)}s elapsed")
     with_r1 = sum(1 for r in results.values() if r.get("r1") is not None)
     with_r3 = sum(1 for r in results.values() if r.get("r3") is not None)
-    print(f"returns available: 1y for {with_r1}, 3y for {with_r3} of {len(codes)} schemes")
+    with_r10 = sum(1 for r in results.values() if r.get("r10") is not None)
+    print(f"returns available: 1y for {with_r1}, 3y for {with_r3}, 10y for {with_r10} of {len(codes)} schemes")
 
     schemes = []
     for code, row in now.items():
         item = {k: row[k] for k in ("code", "name", "amc", "category", "isin", "nav", "navDate")}
-        res = results.get(code, {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "r3_12": None, "r3_24": None, "vol_avail": None, "mdd_avail": None, "since_years": None, "r_since": None, "fullName": ""})
+        res = results.get(code, {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "r3_12": None, "r3_24": None, "vol_avail": None, "mdd_avail": None, "since_years": None, "r_since": None, "r_inc": None, "inc_years": None, "fullName": ""})
         full = res.pop("fullName", "")
         if full:
             item["name"] = full

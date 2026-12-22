@@ -118,6 +118,33 @@ def risk_stats(entries, latest_date, years=5):
     return {"vol5": vol, "mdd5": round(mdd * 100, 2)}
 
 
+def avail_stats(entries, latest_date, latest_nav):
+    """Risk and return over whatever history exists (up to 5 years), for funds too new for a 3-year figure.
+    Needs at least 12 month-end points. Returns None values if there is less than one year."""
+    empty = {"vol_avail": None, "mdd_avail": None, "since_years": None, "r_since": None}
+    start = years_before(latest_date, 5)
+    window = sorted([(d, v) for d, v in entries if start <= d <= latest_date])
+    if not window:
+        return empty
+    navs = month_end_navs(window)
+    if len(navs) < 12:
+        return empty
+    first_date, first_nav = window[0]
+    since = (latest_date - first_date).days / 365.25
+    rets = [b / a - 1 for a, b in zip(navs, navs[1:]) if a > 0]
+    n = len(rets)
+    mean = sum(rets) / n
+    var = sum((r - mean) ** 2 for r in rets) / (n - 1)
+    vol = round(var ** 0.5 * (12 ** 0.5) * 100, 2)
+    peak, mdd = navs[0], 0.0
+    for v in navs:
+        peak = max(peak, v)
+        mdd = min(mdd, v / peak - 1)
+    r_since = cagr_pct(latest_nav, first_nav, since) if since >= 1 else None
+    return {"vol_avail": vol, "mdd_avail": round(mdd * 100, 2),
+            "since_years": round(since, 2), "r_since": r_since}
+
+
 def months_before(d, m):
     idx = d.year * 12 + (d.month - 1) - m
     y, mo = divmod(idx, 12)
@@ -129,7 +156,7 @@ def nav_on_or_before(entries, day):
 
 
 def returns_for(code, latest_nav, latest_date):
-    empty = {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "r3_12": None, "r3_24": None, "fullName": ""}
+    empty = {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "r3_12": None, "r3_24": None, "vol_avail": None, "mdd_avail": None, "since_years": None, "r_since": None, "fullName": ""}
     if time.time() - START > MAX_SECONDS:
         return empty
     for attempt in range(2):
@@ -151,6 +178,7 @@ def returns_for(code, latest_nav, latest_date):
                 then = next((v for d, v in entries if d <= target), None)
                 out[f"r{y}"] = cagr_pct(latest_nav, then, y)
             out.update(risk_stats(entries, latest_date))
+            out.update(avail_stats(entries, latest_date, latest_nav))
             # Rolling 3-year returns ending 12 and 24 months ago, so ranking is not based on one window
             for lag in (12, 24):
                 end = months_before(latest_date, lag)
@@ -192,7 +220,7 @@ def main():
     schemes = []
     for code, row in now.items():
         item = {k: row[k] for k in ("code", "name", "amc", "category", "isin", "nav", "navDate")}
-        res = results.get(code, {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "r3_12": None, "r3_24": None, "fullName": ""})
+        res = results.get(code, {**{f"r{y}": None for y in PERIODS}, "vol5": None, "mdd5": None, "r3_12": None, "r3_24": None, "vol_avail": None, "mdd_avail": None, "since_years": None, "r_since": None, "fullName": ""})
         full = res.pop("fullName", "")
         if full:
             item["name"] = full

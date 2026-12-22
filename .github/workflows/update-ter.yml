@@ -1,6 +1,8 @@
 name: Update expense ratios
 
 on:
+  schedule:
+    - cron: "0 7 15 * *"
   workflow_dispatch:
 
 permissions:
@@ -18,10 +20,12 @@ jobs:
         run: pip install amfipy
       - name: Save expense ratios from AMFI
         run: python scripts/update_ter.py
+      - name: Build the planner's expense file
+        run: python scripts/build_expense.py
       - name: Commit if the data changed
         run: |
           git config user.name "mf-desk-bot"
           git config user.email "mf-desk-bot@users.noreply.github.com"
-          git add data/ter.json
+          git add data/ter.json data/expense.json
           git diff --cached --quiet || git commit -m "Update expense ratios"
           git push

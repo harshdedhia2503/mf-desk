@@ -2,7 +2,7 @@ name: Update expense ratios
 
 on:
   schedule:
-    - cron: "0 7 15 * *"
+    - cron: "0 7 2 * *"
   workflow_dispatch:
 
 permissions:

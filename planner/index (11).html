@@ -1,0 +1,1489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Client Planner (Internal)</title>
+<style>
+  :root { --ink:#1b2333; --muted:#6b7487; --line:#e3e7ef; --bg:#f5f7fb; --blue:#2563eb; --green:#15803d; --amber:#b45309; --red:#b91c1c; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:#0f1d3a; color:#fff; padding:16px 22px; }
+  header h1 { margin:0; font-size:19px; }
+  header p { margin:4px 0 0; font-size:12.5px; opacity:.75; }
+  main { max-width:960px; margin:0 auto; padding:18px; }
+  .steps { display:flex; gap:6px; margin-bottom:16px; overflow-x:auto; }
+  .step { flex:1; min-width:110px; text-align:center; font-size:13px; color:var(--muted); padding:8px 4px; border-bottom:3px solid var(--line); cursor:pointer; }
+  .step.on { color:var(--blue); border-color:var(--blue); font-weight:600; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:14px; }
+  h2 { font-size:17px; margin:0 0 4px; }
+  .hint { color:var(--muted); font-size:13px; margin:0 0 12px; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px 16px; }
+  .grid3 { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+  @media (max-width:720px){ .grid, .grid3 { grid-template-columns:1fr; } }
+  label { display:block; font-size:12.5px; color:var(--muted); margin-bottom:4px; }
+  input, select { width:100%; padding:10px 11px; border:1px solid var(--line); border-radius:9px; font:inherit; font-size:15px; background:#fff; }
+  .choices { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:14px; }
+  .choice { border:2px solid var(--line); border-radius:12px; padding:12px 8px; text-align:center; cursor:pointer; background:#fff; font:inherit; color:var(--ink); }
+  .choice b { display:block; font-size:14px; margin-bottom:3px; }
+  .choice small { color:var(--muted); font-size:11.5px; }
+  .choice.on { border-color:var(--blue); background:#eef4ff; }
+  .btns { display:flex; justify-content:space-between; gap:10px; margin-top:16px; flex-wrap:wrap; }
+  button { border:0; padding:11px 20px; border-radius:10px; font:inherit; font-size:15px; cursor:pointer; }
+  .go { background:var(--blue); color:#fff; } .back { background:#eef1f6; color:var(--ink); }
+  .small { background:#eef1f6; color:var(--ink); padding:7px 12px; font-size:13px; }
+  .goal { border:1px dashed var(--line); border-radius:10px; padding:10px; margin-top:10px; }
+  .big { font-size:24px; font-weight:700; }
+  .lbl { font-size:11.5px; text-transform:uppercase; letter-spacing:.06em; color:var(--muted); }
+  .kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:10px; }
+  @media (max-width:720px){ .kpis { grid-template-columns:1fr 1fr; } }
+  .kpi { border:1px solid var(--line); border-radius:12px; padding:12px; }
+  .bar { height:10px; background:#eef1f6; border-radius:8px; overflow:hidden; margin:6px 0 4px; }
+  .bar > div { height:100%; border-radius:8px; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th, td { text-align:left; padding:8px 6px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--muted); font-size:11.5px; text-transform:uppercase; letter-spacing:.04em; }
+  td.num, th.num { text-align:right; white-space:nowrap; }
+  .flag { border-left:4px solid var(--amber); background:#fff7ed; padding:9px 12px; border-radius:8px; font-size:13.5px; margin:8px 0; }
+  .flag.bad { border-color:var(--red); background:#fef2f2; }
+  .flag.ok { border-color:var(--green); background:#f0fdf4; }
+  .muted { color:var(--muted); font-size:12.5px; }
+  details { margin-top:10px; font-size:13px; }
+  summary { cursor:pointer; color:var(--blue); }
+  ul { margin:6px 0 0 18px; padding:0; font-size:13.5px; }
+  .hidden { display:none; }
+  .sip { border:1px dashed var(--line); border-radius:10px; padding:10px; margin-top:10px; }
+  .legend span { display:inline-block; margin-right:14px; font-size:12.5px; color:var(--muted); }
+  .legend i { display:inline-block; width:11px; height:11px; border-radius:3px; margin-right:5px; vertical-align:middle; }
+@media print {
+  body * { visibility: hidden !important; }
+  #summary, #summary * { visibility: visible !important; }
+  #summary { position: absolute; left: 0; top: 0; width: 100%; }
+  .no-print { display: none !important; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Client Planner</h1>
+  <p>Full client picture, goal-by-goal plan and the reasons behind each figure. For adviser use. Not a product recommendation. Do not enter PAN, account numbers or contact details.</p>
+</header>
+<main>
+  <div class="steps" id="steps">
+    <div class="step on" data-p="1">1. Client</div>
+    <div class="step" data-p="2">2. Money and debts</div>
+    <div class="step" data-p="3">3. Goals</div>
+    <div class="step" data-p="4">4. Risk</div>
+    <div class="step" data-p="5">5. Plan</div>
+  </div>
+
+  <!-- 1 CLIENT -->
+  <section class="card" id="p1">
+    <h2>About the client</h2>
+    <p class="hint">Age and family shape how much risk can be carried.</p>
+    <div class="grid2" style="margin-bottom:10px"><div><label>Client name (shown on the plan and printouts)</label><input type="text" id="clientName" placeholder="e.g. Sunil Mehta"></div></div>
+    <div class="grid3">
+      <div><label>Age</label><input type="number" id="age" value="42" min="18" max="90"></div>
+      <div><label>Dependents</label><input type="number" id="deps" value="2" min="0"></div>
+      <div><label>Income type</label>
+        <select id="incomeType"><option value="stable">Stable salary or pension</option><option value="variable">Variable (business, commission)</option><option value="irregular">Irregular or at risk</option></select></div>
+    </div>
+    <div class="grid" style="margin-top:12px">
+      <div><label>Monthly take-home salary or income (Rs)</label><input type="number" id="income" value="150000"></div>
+      <div><label>Other monthly income, e.g. rent (Rs)</label><input type="number" id="otherIncome" value="0"></div>
+    </div>
+    <div class="card" style="margin-top:14px;background:#f8fafc"><h3 style="margin:0 0 6px">Start investing now (no goals needed)</h3>
+      <p class="hint">For a client who wants to start investing before discussing goals. Only the amount is needed. Equity only, unless the client asks for debt funds. This is not a risk assessment. Goal-based planning can be added later.</p>
+      <div class="grid3"><div><label>Amount to invest (Rs)</label><input type="number" id="qAmt" value="1000000"></div>
+        <div><label>Equity share (%), used only with debt funds, blank = 50</label><input type="number" id="qEq" min="0" max="100" placeholder="50"></div>
+        <div></div></div>
+      <div class="grid3"><div><label>Money can stay invested for (years), blank = 5</label><input type="number" id="qYears" min="1" max="30" placeholder="5"></div><div><label style="margin-top:22px"><input type="checkbox" id="qDebt" style="width:auto"> Include debt funds (only if the client asks)</label></div><div></div></div>
+      <div class="grid3" style="margin-top:12px">
+        <div><label>Client age band (optional)</label><select id="qAge"><option value="">Not given</option><option value="u35">Under 35</option><option value="m">35 to 50</option><option value="o50">Over 50</option></select></div>
+        <div><label>Comfort with a 20% fall (optional)</label><select id="qFall"><option value="">Not given</option><option value="no">Not comfortable</option><option value="some">Somewhat comfortable</option><option value="yes">Comfortable</option></select></div>
+        <div><label>What the client wants from the money (optional)</label><select id="qGoal"><option value="">Not given</option><option value="protect">Protect my money</option><option value="moderate">Grow moderately</option><option value="chase">Chase returns</option></select></div></div>
+      <div class="grid2" style="margin-top:12px"><div><label>Risk appetite used for ranking</label><select id="qRisk"><option value="auto" selected>Suggested from client answers</option><option value="protect">Capital protection</option><option value="balanced">Balanced</option><option value="growth">Growth</option><option value="return">Return-seeking</option></select></div><div><p class="muted" style="font-size:12px;margin:22px 0 0">If the client has significant loans or no emergency fund, use the full planner before relying on this suggestion.</p></div></div>
+      <div class="btns"><span></span><button class="small" onclick="quickPlan()">Show allocation</button></div>
+      <div id="quickOut"></div></div>
+    <div class="btns"><span></span><button class="go" onclick="go(2)">Next</button></div>
+  </section>
+
+  <!-- 2 MONEY -->
+  <section class="card hidden" id="p2">
+    <h2>Money, savings and debts</h2>
+    <p class="hint">Liquid savings and debts decide how much can safely go into market-linked investments.</p>
+    <div class="grid">
+      <div><label>Monthly essential expenses (Rs)</label><input type="number" id="expenses" value="80000"></div>
+      <div><label>Monthly EMIs (Rs)</label><input type="number" id="emi" value="25000"></div>
+      <div><label>Liquid savings: bank and liquid funds (Rs)</label><input type="number" id="liquid" value="200000"></div>
+      <div><label>Loans outstanding, all types (Rs)</label><input type="number" id="loanOutstanding" value="4000000"></div>
+      <div><label>Existing investments: MF, FD, shares, PPF, EPF (Rs)</label><input type="number" id="existingInv" value="3000000"></div>
+      <div><label>Term life cover (Rs)</label><input type="number" id="term" value="15000000"></div>
+      <div><label>Health cover (Rs)</label><input type="number" id="health" value="1000000"></div>
+      <div><label>Lumpsum to invest now (Rs)</label><input type="number" id="lumpsum" value="1000000"></div>
+      <div><label>Tax slab (incl. surcharge and cess)</label>
+        <select id="slab"><option value="0.052">5%</option><option value="0.104">10%</option><option value="0.156">15%</option><option value="0.208">20%</option><option value="0.312" selected>30%</option><option value="0.3588">30% + 15% surcharge</option></select></div>
+    </div>
+    <h2 style="margin-top:18px">Existing SIPs</h2>
+    <p class="hint">Every monthly SIP the client already runs. If a SIP is meant for a goal, type that goal's name in the last box, using the same name as on the Goals step.</p>
+    <div id="sips"></div>
+    <div class="btns"><button class="small" onclick="addSip()">+ Add SIP</button><label class="muted" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="noSips" style="width:auto"> Client has no SIPs</label></div>
+    <div class="btns"><button class="back" onclick="go(1)">Back</button><button class="go" onclick="go(3)">Next</button></div>
+  </section>
+
+  <!-- 3 GOALS -->
+  <section class="card hidden" id="p3">
+    <h2>Goals</h2>
+    <p class="hint">Enter each goal in today's rupees, with the year it's needed and how important it is. Add as many as needed.</p>
+    <div id="goals"></div>
+    <div class="btns"><button class="small" onclick="addGoal()">+ Add goal</button><span></span></div>
+    <div class="grid2" style="margin-top:12px"><div><label>Cost inflation a year (%), applied to goal costs</label><input type="number" id="costInfl" value="8" min="0" max="15" step="0.5"></div></div>
+    <div class="grid2" style="margin-top:12px"><div><label>Client's income tax slab (%), for debt fund gains</label><input type="number" id="slab" value="30" min="0" max="45"></div></div>
+    <h2 style="margin-top:18px">Existing mutual fund holdings (optional)</h2>
+    <p class="hint">For each fund the client holds: units, the average purchase NAV (from the contract note or CAS), and the date first invested. The current value is calculated from the latest NAV.</p>
+    <datalist id="schemeList"></datalist>
+    <div id="holdings"></div>
+    <div class="btns"><button class="small" onclick="addHolding()">+ Add fund</button><span></span></div>
+    <div class="btns"><button class="back" onclick="go(2)">Back</button><button class="go" onclick="go(4)">Next</button></div>
+  </section>
+
+  <!-- 4 RISK -->
+  <section class="card hidden" id="p4">
+    <h2>Attitude to risk</h2>
+    <p class="hint">Ability to take risk is worked out above. This covers willingness.</p>
+    <label>Which best describes the client's goal?</label>
+    <div class="choices" id="stated">
+      <button class="choice" data-v="20" onclick="pick(this,'stated')"><b>Protect it</b><small>Low returns are fine</small></button>
+      <button class="choice on" data-v="50" onclick="pick(this,'stated')"><b>Balanced</b><small>Some ups and downs</small></button>
+      <button class="choice" data-v="80" onclick="pick(this,'stated')"><b>Grow it</b><small>Large swings accepted</small></button>
+    </div>
+    <label>If markets fell 30% next month, what would they most likely do?</label>
+    <div class="choices" id="reaction">
+      <button class="choice" data-v="10" onclick="pick(this,'reaction')"><b>Sell</b><small>Get out to limit losses</small></button>
+      <button class="choice on" data-v="50" onclick="pick(this,'reaction')"><b>Hold</b><small>Wait it out</small></button>
+      <button class="choice" data-v="90" onclick="pick(this,'reaction')"><b>Buy more</b><small>See it as a bargain</small></button>
+    </div>
+    <label>Planning stance (adviser setting)</label>
+    <div class="choices" id="stance">
+      <button class="choice" data-v="conservative" onclick="pickStance(this)"><b>Conservative</b><small>Lower equity limits</small></button>
+      <button class="choice on" data-v="moderate" onclick="pickStance(this)"><b>Moderate</b><small>Standard limits</small></button>
+      <button class="choice" data-v="aggressive" onclick="pickStance(this)"><b>Aggressive</b><small>Higher limits, up to 95%</small></button>
+    </div>
+    <label>Optional categories to include in the shortlist (adviser choice)</label>
+    <div class="choices" style="grid-template-columns:repeat(2,1fr)">
+      <label class="muted" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="opt_elss" style="width:auto"> ELSS (80C, 3-year lock-in)</label>
+      <label class="muted" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="opt_sectoral" style="width:auto"> Sectoral / thematic</label>
+      <label class="muted" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="opt_tax" style="width:auto"> Arbitrage and equity savings</label>
+      <label class="muted" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="opt_solution" style="width:auto"> Retirement and children's funds</label>
+      <label class="muted" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="opt_fof" style="width:auto"> Fund of funds</label>
+      <label class="muted" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="opt_gold" style="width:auto"> Gold and silver</label>
+      <label class="muted" style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="opt_intl" style="width:auto"> International</label>
+    </div>
+    <p class="hint">The stance moves the limits. The client's capacity and willingness still set the starting point, and the planner warns if the stance is not supported.</p>
+    <div class="btns"><button class="back" onclick="go(3)">Back</button><button class="go" onclick="go(5)">See the plan</button></div>
+  </section>
+
+  <!-- 5 PLAN -->
+  <section class="hidden" id="p5">
+    <div id="summary"></div>
+    <details class="wrap"><summary style="cursor:pointer;color:var(--blue);margin:6px 0 12px">Show full workings</summary>
+      <div id="goalWork"></div>
+    <div class="card">
+      <h2 id="clientTitle" style="margin-top:0"></h2>
+      <div class="kpis" id="kpis"></div>
+    </div>
+
+    <div class="grid" style="margin-bottom:14px">
+      <div class="card">
+        <div class="lbl">Monthly cash flow</div>
+        <div id="cashflow" style="margin-top:8px;font-size:14px"></div>
+      </div>
+      <div class="card">
+        <div class="lbl">Life cover check (rule of thumb)</div>
+        <div id="lifeCover" style="margin-top:8px;font-size:14px"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="lbl">How complete is this picture?</div>
+      <div class="bar" style="height:12px"><div id="compBar" style="width:0;background:#2563eb"></div></div>
+      <div id="compText" class="muted"></div>
+    </div>
+
+    <div class="grid" style="margin-bottom:14px">
+      <div class="card">
+        <div class="lbl">How the lumpsum is split</div>
+        <div style="display:flex;align-items:center;gap:16px;margin-top:10px">
+          <svg id="donut" width="150" height="150" viewBox="0 0 42 42"></svg>
+          <div class="legend" id="splitLegend"></div>
+        </div>
+        <p class="muted">Emergency savings, then goals in priority order, then any surplus in the long-term mix.</p>
+      </div>
+      <div class="card">
+        <div class="lbl">After-tax return a year, by option</div>
+        <div id="taxBars" style="margin-top:10px"></div>
+        <p class="muted">Over the average horizon of the goals, after the client's tax slab. Approximate.</p>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Goal by goal</h2>
+      <p class="hint">Funded % is how much of today's cost the lumpsum covers. The gap is what a monthly SIP would need to close it.</p>
+      <div style="overflow-x:auto"><table id="goalTable"></table></div>
+      <div id="levers"></div>
+      <div id="holdingsCheck"></div>
+      <div id="switchCost"></div>
+    </div>
+
+    <div class="card">
+      <h2>Bad year: equity falls 30%</h2>
+      <div id="badYear"></div>
+    </div>
+
+
+    </details>
+    <div class="card" id="shortlistCard">
+      <h2>Fund shortlist for adviser review</h2>
+      <p class="hint">Regular growth plans only. Ranked by 3-year return, adjusted for risk (volatility over 5 years). Based on past data. Adviser to confirm suitability before any recommendation.</p>
+      <div id="shortlist" class="muted">Loading fund data...</div>
+    </div>
+    <div class="card">
+      <h2>Points to discuss</h2>
+      <div id="flags"></div>
+    </div>
+
+    <div class="card">
+      <h2>How the risk level was set</h2>
+      <details open>
+        <summary>Capacity: what moved the score</summary>
+        <ul id="capNotes"></ul>
+      </details>
+      <details>
+        <summary>Assumptions used</summary>
+        <ul>
+          <li>Returns before tax: equity 12%, debt 7%, FD 6.5%. Inflation 6%. Monthly SIP needed assumes 10%.</li>
+          <li>Equity cap from time horizon: up to 3 years 10%, up to 5 years 35%, up to 7 years 60%, longer 80%. The stance moves these by -5 (conservative) or +10 (aggressive).</li>
+          <li>Equity cap from risk: 15 + 70% of the lower of capacity and tolerance, plus the stance (-10, 0 or +10), between 15% and a maximum of 80%, 85% or 95% by stance.</li>
+          <li>Must-have goals get 10 points less equity. Emergency savings are 6 months of expenses plus EMIs.</li>
+          <li>Tax: FD and debt fund gains at slab rate. Equity gains at 12.5% plus cess above Rs 1.25 lakh a year, or 20% plus cess if held a year or less.</li>
+        </ul>
+      </details>
+    </div>
+
+    <div class="card">
+      <h2>Documents to have before advice</h2>
+      <ul>
+        <li>Latest portfolio statement from every AMC, depository and broker.</li>
+        <li>Loan statements and EMI schedule. Insurance policy copies for term and health.</li>
+        <li>Income proof for the last 2 years or current payslips.</li>
+        <li>Signed risk profile and suitability records, as per your compliance process.</li>
+      </ul>
+    </div>
+
+    <div class="btns"><button class="back" onclick="go(4)">Change answers</button><button class="go" onclick="window.print()">Print</button></div>
+  </section>
+</main>
+
+<script>
+/* ===== CALCULATION (pure functions, no page access) ===== */
+const RET = { eq: 0.12, debt: 0.07, fd: 0.065, infl: 0.06, sipRate: 0.10 }; // gross p.a. assumptions
+const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+const PRIO = { must: 0, important: 1, flexible: 2 };
+
+// Planning stance: adviser setting that moves the limits, but never past what the client's capacity and willingness support
+const STANCE = { conservative: { risk: -10, horizon: -5, max: 80 }, moderate: { risk: 0, horizon: 0, max: 85 }, aggressive: { risk: 10, horizon: 10, max: 95 } };
+function horizonCap(y, stance = "moderate") {
+  const base = y <= 3 ? 10 : y <= 5 ? 35 : y <= 7 ? 60 : 80;
+  return clamp(base + STANCE[stance].horizon, 0, STANCE[stance].max);
+}
+
+function capacityScore(p) {
+  const notes = [];
+  let s = 50;
+  if (p.age < 35) { s += 10; notes.push("Age under 35: longer working life (+10)"); }
+  else if (p.age >= 60) { s -= 20; notes.push("Age 60+: less time to recover from losses (-20)"); }
+  else if (p.age >= 50) { s -= 10; notes.push("Age 50-59: less time to recover (-10)"); }
+  if (p.deps >= 3) { s -= 10; notes.push("3 or more dependents (-10)"); }
+  else if (p.deps >= 1) { s -= 5; notes.push("Dependents (-5)"); }
+  const incAdj = { stable: 10, variable: -5, irregular: -15 }[p.incomeType];
+  s += incAdj; notes.push(`Income ${p.incomeType} (${incAdj >= 0 ? "+" : ""}${incAdj})`);
+  const months = p.liquid / Math.max(1, p.expenses);
+  if (months >= 6) { s += 10; notes.push(`Liquid savings cover ${months.toFixed(1)} months (+10)`); }
+  else if (months < 3) { s -= 15; notes.push(`Liquid savings cover only ${months.toFixed(1)} months (-15)`); }
+  const totalIncome = p.income + p.otherIncome;
+  const emiRatio = p.emi / Math.max(1, totalIncome);
+  if (emiRatio > 0.4) { s -= 20; notes.push(`EMIs are ${(emiRatio*100).toFixed(0)}% of income (-20)`); }
+  else if (emiRatio > 0.2) { s -= 10; notes.push(`EMIs are ${(emiRatio*100).toFixed(0)}% of income (-10)`); }
+  if (p.loanOutstanding === 0) { s += 5; notes.push("No outstanding loans (+5)"); }
+  if (p.existingInv >= totalIncome * 12) { s += 5; notes.push("Existing investments exceed one year of income (+5)"); }
+  return { score: clamp(s, 0, 100), notes, emiRatio, months };
+}
+
+function toleranceScore(p) {
+  // stated preference (20/50/80) and reaction to a 30% fall (10/50/90), averaged
+  return { score: (p.stated + p.reaction) / 2 };
+}
+
+function equityCapFrom(capScore, tolScore, stance = "moderate") {
+  const binding = Math.min(capScore, tolScore);
+  const st = STANCE[stance];
+  return clamp(Math.round(15 + 0.7 * binding + st.risk), 15, st.max);
+}
+
+function sipFV(monthly, months, annualRate) {
+  if (months <= 0 || monthly <= 0) return 0;
+  const r = annualRate / 12;
+  return monthly * ((Math.pow(1 + r, months) - 1) / r) * (1 + r);
+}
+
+// Deterministic random generator, so the same inputs always give the same chance
+function makeRng(seed) {
+  return function () {
+    seed |= 0; seed = seed + 0x6D2B79F5 | 0;
+    let t = Math.imul(seed ^ seed >>> 15, 1 | seed);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+// Share of simulated paths in which the goal's lump sum plus monthly SIP reaches its target
+function goalProbability(r, sigE, sigD, N = 2000) {
+  if (r.funded >= 0.999) return 1;
+  const muG = r.eq * RET.eq + (1 - r.eq) * RET.debt;
+  const target = r.fv - r.sipCredit * Math.pow(1 + muG, r.yrs);
+  if (target <= 0) return 1;
+  const mu = muG;
+  const sd = Math.sqrt(Math.pow(r.eq * sigE, 2) + Math.pow((1 - r.eq) * sigD, 2));
+  const rnd = makeRng(20261219);
+  const normal = () => {
+    const u = Math.max(rnd(), 1e-12), v = rnd();
+    return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  };
+  let hits = 0;
+  for (let i = 0; i < N; i++) {
+    let V = r.take;
+    for (let t = 0; t < r.yrs; t++) {
+      const R = Math.max(-0.95, mu + sd * normal());
+      V = V * (1 + R) + 12 * r.sip;
+    }
+    if (V >= target) hits++;
+  }
+  return hits / N;
+}
+
+// For a goal below the target chance: the monthly SIP that reaches it, and the chance after each other change
+function goalLevers(r, sigE, sigD, target = 0.75) {
+  const base = goalProbability(r, sigE, sigD);
+  if (base >= target || r.funded >= 0.999) return null;
+  let lo = r.sip, hi = Math.max(r.sip * 2, 1000);
+  let guard = 0;
+  while (goalProbability({ ...r, sip: hi }, sigE, sigD) < target && guard++ < 40) hi *= 2;
+  for (let i = 0; i < 16; i++) {
+    const mid = (lo + hi) / 2;
+    if (goalProbability({ ...r, sip: mid }, sigE, sigD) >= target) hi = mid; else lo = mid;
+  }
+  const yrs2 = r.yrs + 2;
+  const delayed = { ...r, yrs: yrs2, fv: r.amount * Math.pow(1 + RET.infl, yrs2) };
+  const eq2 = Math.min(0.95, r.eq + 0.10);
+  return {
+    base,
+    sipNeed: hi,
+    sipAdd: Math.max(0, hi - r.sip),
+    delayP: goalProbability(delayed, sigE, sigD),
+    eqP: goalProbability({ ...r, eq: eq2 }, sigE, sigD),
+    eq2
+  };
+}
+
+let holdingCount = 0;
+function addHolding(name = "", units = "", navBuy = "", date = "", load = "", value = "", invested = "") {
+  const id = ++holdingCount;
+  const div = document.createElement("div");
+  div.className = "holding"; div.dataset.id = id;
+  div.innerHTML = `<div class="grid3">
+      <div><label>Fund name</label><input class="hname" list="schemeList" value="${name}" placeholder="Start typing"></div>
+      <div><label>Units held (if known)</label><input class="hunits" type="number" min="0" step="0.001" value="${units}"></div>
+      <div><label>Average purchase NAV (if known)</label><input class="hnav" type="number" min="0" step="0.0001" value="${navBuy}"></div>
+    </div>
+    <div class="grid3" style="margin-top:8px">
+      <div><label>Current value (Rs), if units not known</label><input class="hvalue" type="number" min="0" value="${value}"></div>
+      <div><label>Amount invested (Rs), if NAV not known</label><input class="hinvested" type="number" min="0" value="${invested}"></div>
+      <div><label>Date first invested</label><input class="hdate" type="date" value="${date}"></div>
+    </div>
+    <div class="grid2" style="margin-top:8px">
+      <div><label>Exit load % if sold now (blank = standard)</label><input class="hload" type="number" min="0" max="5" step="0.5" value="${load}" placeholder="auto"></div>
+      <div></div>
+    </div>
+    <div style="margin-top:8px"><button class="small" onclick="this.closest('.holding').remove()">Remove</button></div>`;
+  $("holdings").appendChild(div);
+}
+// Value: units x latest NAV if units are given, otherwise the value entered.
+// Cost: units x purchase NAV if the NAV is given, otherwise the amount invested if given, otherwise unknown.
+function readHoldings() {
+  const list = schemeData || [];
+  const num = (g, sel) => Number(g.querySelector(sel).value) || 0;
+  return [...document.querySelectorAll("#holdings .holding")].map(g => {
+    const name = g.querySelector(".hname").value.trim();
+    const units = num(g, ".hunits"), navBuy = num(g, ".hnav");
+    const valueIn = num(g, ".hvalue"), investedIn = num(g, ".hinvested");
+    const f = list.find(s => s.name.trim().toLowerCase() === name.toLowerCase());
+    const latest = f && f.nav ? f.nav : 0;
+    const amount = units > 0 && latest > 0 ? units * latest : valueIn;
+    const cost = units > 0 && navBuy > 0 ? units * navBuy : (investedIn > 0 ? investedIn : null);
+    return {
+      name, units, navBuy, amount, cost, latestNav: latest,
+      date: g.querySelector(".hdate").value,
+      load: g.querySelector(".hload").value === "" ? null : Number(g.querySelector(".hload").value)
+    };
+  }).filter(h => h.name && h.amount > 0);
+}
+
+// Diversification check for the funds the client already holds. Rules only: counts, sizes, fund houses, fund types, and each fund's worst fall.
+function holdingsCheck(holdings, schemes) {
+  const byName = new Map(schemes.map(s => [s.name.trim().toLowerCase(), s]));
+  const found = [], missing = [];
+  holdings.forEach(h => {
+    const s = byName.get(h.name.toLowerCase());
+    if (!s || !(h.amount > 0)) return missing.push(h.name);
+    found.push({ s, cat: categoryOf(s), amount: h.amount });
+  });
+  const total = found.reduce((a, x) => a + x.amount, 0);
+  const lines = [], flags = [];
+  if (!found.length) return { verdict: "Not enough data", lines: ["No entered fund matches the data. Check the names."], missing };
+  found.forEach(x => x.share = total ? x.amount / total : 0);
+  const n = found.length;
+  if (n < 3) flags.push("Only " + n + " fund" + (n === 1 ? "" : "s") + ". Consider whether one fund covers too little ground.");
+  if (n > 8) flags.push(n + " funds. That is hard to monitor and usually adds little diversification.");
+  const big = found.reduce((a, b) => (b.share > a.share ? b : a));
+  if (big.share > 0.4) flags.push(Math.round(big.share * 100) + "% sits in " + big.s.name + ". One fund carries most of the risk.");
+  const houses = {};
+  found.forEach(x => { houses[x.s.amc] = (houses[x.s.amc] || 0) + x.share; });
+  const hs = Object.keys(houses).sort((a, b) => houses[b] - houses[a])[0];
+  if (houses[hs] > 0.5) flags.push(Math.round(houses[hs] * 100) + "% sits with " + hs + ".");
+  const catCount = {};
+  found.forEach(x => { if (x.cat) catCount[x.cat.id] = (catCount[x.cat.id] || 0) + 1; });
+  const eqIds = ["flexi", "multi", "large", "largemid", "index", "mid", "small", "focused", "value", "contra", "divyield", "sectoral", "elss", "arb", "eqsav", "balanced", "aggr", "bapf", "multiasset", "retire", "children", "fof", "gold", "intl", "solution"];
+  const debtIds = ["overnight", "liquid", "mm", "ultrashort", "lowdur", "shortdur", "meddur", "medlong", "longdur", "corp", "bankpsu", "dynbond", "credit", "floater", "tmf", "passivedebt", "gilt10", "gilt", "conserv"];
+  const broadEq = ["flexi", "multi", "large", "largemid", "index"].some(id => catCount[id]);
+  if (!broadEq) flags.push("No broad equity fund (flexi, multi, large or index). The portfolio has no diversified base.");
+  Object.keys(catCount).filter(id => catCount[id] > 1).forEach(id => {
+    flags.push("More than one fund in " + CATS.find(c => c.id === id).l + ". They are likely to hold similar stocks (not measured).");
+  });
+  const eqShare = found.filter(x => x.cat && eqIds.includes(x.cat.id) && !debtIds.includes(x.cat.id)).reduce((a, x) => a + x.share, 0);
+  const worst = found.reduce((a, x) => a + x.share * (x.s.mdd5 || 0), 0);
+  lines.push("Equity funds: about " + Math.round(eqShare * 100) + "% of the value. Estimated worst fall if every fund fell as far as it has: about " + worst.toFixed(1) + "%.");
+  const verdict = flags.some(f => /sits in|sits with|No broad/.test(f)) ? "Concentrated" : flags.length ? "Needs attention" : "Diversified enough";
+  return { verdict, lines: lines.concat(flags), missing };
+}
+
+// Plain-language working for one goal, using the same numbers the plan used
+function explainGoal(r, sigE, sigD, chance) {
+  const n = r.yrs, i = RET.infl;
+  const mu = r.mu != null ? r.mu : r.eq * RET.eq + (1 - r.eq) * RET.debt;
+  const pc = x => (x * 100).toFixed(1) + "%";
+  const pvCost = r.fv / Math.pow(1 + mu, n);
+  const sipPV = pvCost - r.need;
+  const gapToday = Math.max(0, r.need - r.take);
+  const gapFV = gapToday * Math.pow(1 + mu, n);
+  const mr = mu / 12, months = n * 12;
+  const sd = Math.sqrt(Math.pow(r.eq * sigE, 2) + Math.pow((1 - r.eq) * sigD, 2));
+  const target = r.fv - (r.sipCredit || 0) * Math.pow(1 + mu, n);
+  const hits = Math.round(chance * 2000);
+  const steps = [
+    `Expected return for this goal: ${pc(r.eq)} in equity at ${pc(RET.eq)}, plus ${pc(1 - r.eq)} in debt at ${pc(RET.debt)} = <b>${pc(mu)} a year</b>. The same rate is used for every value below.`,
+    `Cost in ${n} years: ${fmt(r.amount)} today, growing at ${pc(i)} a year, is ${fmt(r.amount)} × (1 + ${i})^${n} = <b>${fmt(r.fv)}</b>.`,
+    `Value of that cost today at ${pc(mu)}: ${fmt(r.fv)} ÷ (1 + ${mu.toFixed(4)})^${n} = ${fmt(pvCost)}. Less the value of existing SIPs for this goal (${fmt(sipPV)}) = <b>${fmt(r.need)}</b> needed today.`,
+    `The lump sum covers ${fmt(r.take)} of the ${fmt(r.need)}, so ${Math.round(r.funded * 100)}% of the goal is funded.`,
+    gapToday > 0
+      ? `Gap today: ${fmt(gapToday)}. Grown at ${pc(mu)} to year ${n}: ${fmt(gapToday)} × (1 + ${mu.toFixed(4)})^${n} = ${fmt(gapFV)}. Monthly SIP to cover it: ${fmt(gapFV)} × ${mr.toFixed(5)} ÷ ((1 + ${mr.toFixed(5)})^${months} − 1) = <b>${fmt(r.sip)}</b> a month.`
+      : `No gap: the lump sum covers the whole goal, so no SIP is needed.`,
+    `Chance: 2,000 simulated paths. Each year the money earns a random return averaging ${pc(mu)} with volatility of about ${pc(sd)}. Each year the monthly SIP adds ${fmt(12 * r.sip)}. The goal target is ${fmt(target)}. Paths that reach it: ${hits} of 2,000 = <b>${Math.round(chance * 100)}%</b>.`
+  ];
+  return `<details style="margin-top:6px"><summary style="cursor:pointer;color:var(--blue);font-size:13px">How this is worked out</summary>
+    <ol style="font-size:13px;margin:8px 0 0 18px;line-height:1.5">${steps.map(s => `<li style="margin-bottom:6px">${s}</li>`).join("")}</ol></details>`;
+}
+
+// Share of the lump sum and future SIPs for each fund in the plan
+function allocation(picks, avgEq) {
+  const isEq = role => /equity/i.test(role);
+  const eqPicks = picks.filter(p => isEq(p.role)), dPicks = picks.filter(p => !isEq(p.role));
+  const eqTotal = eqPicks.length ? (dPicks.length ? avgEq : 1) : 0;
+  const dTotal = dPicks.length ? (eqPicks.length ? 1 - eqTotal : 1) : 0;
+  const hasCore = eqPicks.some(p => p.role === "Core equity");
+  const coreW = !hasCore ? 0 : eqPicks.length === 1 ? 1 : eqPicks.length === 2 ? 0.6 : 0.4;
+  const others = eqPicks.length - (hasCore ? 1 : 0);
+  const otherW = others ? (1 - coreW) / others : 0;
+  return picks.map(p => {
+    if (isEq(p.role)) return { p, w: eqTotal * (p.role === "Core equity" ? coreW : otherW) };
+    return { p, w: dTotal / dPicks.length };
+  });
+}
+const ROLE_INFO = {
+  "Core equity": ["Broad base for growth", "#1d4ed8"],
+  "Second equity": ["Higher-growth tilt", "#60a5fa"],
+  "Extra equity": ["Extra diversification", "#93c5fd"],
+  "Extra equity (same category)": ["Same category as another fund, so holdings overlap", "#cbd5e1"],
+  "Balanced advantage": ["Shifts between equity and debt over time, so it holds some debt", "#7c3aed"],
+  "Liquidity debt": ["Ready cash for near goals", "#15803d"],
+  "Core debt": ["Steady income for medium goals", "#4ade80"],
+  "Extra debt": ["Extra stability", "#86efac"],
+  "Lock-in": ["Lock-in product", "#a855f7"],
+  "Optional": ["Optional category", "#f59e0b"]
+};
+
+function renderSummary(out, sigE, sigD) {
+  const list = scored(schemeData || []);
+  const picks = buildPlan(out, list, optionsOn());
+  const avgEq = out.rows.length ? out.rows.reduce((s, r) => s + r.eq, 0) / out.rows.length : 0;
+  const alloc = allocation(picks, avgEq);
+  const chances = out.rows.map(r => ({ r, chance: goalProbability(r, sigE, sigD) }));
+  const total = chances.length, onTrack = chances.filter(x => x.chance >= 0.75).length;
+  const title = ($("clientName").value || "").trim();
+  const eqShare = Math.round(alloc.filter(a => /equity/i.test(a.p.role)).reduce((s, a) => s + a.w, 0) * 100);
+  const headline = !total ? "Add goals to see the plan."
+    : onTrack === total ? `All ${total} goals are on track.` : `${onTrack} of ${total} goals are on track.`;
+
+  const stack = alloc.map(({ p, w }) => {
+    const c = (ROLE_INFO[p.role] || ["", "#94a3b8"])[1];
+    return `<div title="${esc(p.role)}: ${Math.round(w * 100)}%" style="width:${(w * 100).toFixed(1)}%;background:${c};height:100%"></div>`;
+  }).join("");
+  const rowsHtml = alloc.map(({ p, w }) => {
+    const [why, c] = ROLE_INFO[p.role] || ["", "#94a3b8"];
+    return `<tr><td><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${c};margin-right:6px"></span><b>${esc(p.role)}</b><div class="muted" style="font-size:12px">${esc(why)}</div></td>
+      <td>${esc(p.f.name)}</td><td class="num"><b>${Math.round(w * 100)}%</b></td></tr>`;
+  }).join("");
+  const goalBars = chances.map(({ r, chance }) => {
+    const pct = Math.round(chance * 100);
+    const color = pct >= 75 ? "#15803d" : pct >= 50 ? "#b45309" : "#b91c1c";
+    return `<div style="margin:12px 0"><div style="display:flex;justify-content:space-between;font-size:14px"><b>${esc(r.name)}</b><span>${pct}% chance</span></div>
+      <div style="background:#eef1f6;border-radius:8px;height:12px;overflow:hidden;margin-top:6px"><div style="width:${pct}%;height:100%;background:${color}"></div></div></div>`;
+  }).join("");
+  const actions = chances.filter(x => x.chance < 0.75).map(({ r }) => {
+    const L = goalLevers(r, sigE, sigD);
+    return L ? `<li><b>${esc(r.name)}</b>: add about ${fmt(L.sipAdd)} a month to its SIP to reach 75%.</li>` : "";
+  }).join("");
+
+  const hasEtf = picks.some(p => /\bETF\b/i.test(p.f.name));
+  const etfNote = hasEtf ? `<p class="muted" style="font-size:12px;margin-top:10px">One or more recommended funds is an ETF. ETFs are bought through a broker with a demat account. The planner does not check trading volume, so confirm liquidity before buying.</p>` : "";
+  const rv = new Date(); rv.setMonth(rv.getMonth() + 6);
+  const reviewBy = rv.toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
+  $("summary").innerHTML = `<div class="card">
+    <h2 style="margin-top:0">${title ? "Plan for " + esc(title) : "Plan"}</h2>
+    <p style="margin:0 0 12px;font-size:15px"><b>${headline}</b></p>
+    <div style="display:flex;height:22px;border-radius:8px;overflow:hidden;background:#eef1f6">${stack}</div>
+    <table style="margin-top:12px">${rowsHtml}</table>
+    <p style="font-size:14px;margin:14px 0 0">About ${eqShare}% of the money is in equity for the longer goals and ${100 - eqShare}% in debt for the shorter ones. Each fund is the best-ranked broad fund for its role.</p>
+    <div style="margin-top:16px"><div class="lbl">Chance of reaching each goal</div>${goalBars}</div>
+    ${actions ? `<h3 style="margin:16px 0 6px">What to do</h3><ul style="margin:0 0 0 18px">${actions}</ul>` : ""}
+    ${etfNote}
+    <p class="muted" style="font-size:12px;margin-top:14px">Chance is the share of 2,000 simulated outcomes that reach the goal's cost, based on past data. Open "Show full workings" for each calculation.</p>
+    <p style="font-size:14px;margin-top:12px"><b>Review by:</b> ${reviewBy}</p>
+    <button class="small no-print" onclick="window.print()" style="margin-top:12px">Print one-page summary</button>
+  </div>`;
+
+  $("goalWork").innerHTML = chances.map(({ r, chance }) =>
+    `<div style="margin:10px 0"><b>${esc(r.name)}</b>${explainGoal(r, sigE, sigD, chance)}</div>`).join("");
+}
+
+// Cost of selling each existing fund and moving to the planned fund in the same role.
+// Tax: equity held over 12 months pays 12.5% on gains above Rs 1.25 lakh a year; under 12 months, 20%.
+// Debt funds pay the client's slab rate on gains. Exit load applies only inside the load period.
+const EQUITY_CATS = ["flexi", "multi", "large", "largemid", "index", "mid", "small", "focused", "value", "contra", "divyield", "elss", "sectoral"];
+function rollOf(s) {
+  const w = [s.r3, s.r3_12, s.r3_24].filter(v => v != null);
+  if (w.length) return w.reduce((a, b) => a + b, 0) / w.length;
+  return s.r_since != null ? s.r_since : null;
+}
+function switchCost(h, found, planned) {
+  const years = h.date ? Math.max(0, (Date.now() - new Date(h.date).getTime()) / (365.25 * 86400000)) : 2;
+  const value = h.amount;
+  const costKnown = h.cost != null;
+  const equity = found.cat && EQUITY_CATS.includes(found.cat.id);
+  const slab = (parseFloat(($("slab") || {}).value) || 30) / 100;
+  const gain = costKnown ? Math.max(0, value - h.cost) : null;
+  let tax = null, taxNote;
+  if (!costKnown) taxNote = "cost not given: tax not calculated";
+  else if (equity) {
+    if (years > 1) { tax = Math.max(0, gain - 125000) * 0.125; taxNote = "12.5% long-term gain above Rs 1.25 lakh"; }
+    else { tax = gain * 0.2; taxNote = "20% short-term gain"; }
+  } else { tax = gain * slab; taxNote = `${Math.round(slab * 100)}% slab rate on gain`; }
+  const ld = found.exitLoad || null;
+  const isElss = /elss|tax saver/i.test(found.name || "");
+  let loadPct, months, loadNote;
+  if (h.load != null) { loadPct = h.load; months = ld && ld.months ? ld.months : 12; loadNote = "your figure"; }
+  else if (ld && ld.parsed) { loadPct = ld.pct; months = ld.months; loadNote = "AMFI text"; }
+  else { loadPct = equity ? 1 : 0; months = 12; loadNote = ld && ld.text ? "check fund document (default used)" : "default: no AMFI load"; }
+  const exit = (years * 12 < months && loadPct > 0) ? value * loadPct / 100 : 0;
+  if (isElss) loadNote = "3-year lock-in for tax saver funds";
+  const total = (tax || 0) + exit;
+  const diff = planned && found.roll3 != null ? planned.f.roll3 - found.roll3 : null;
+  const breakEven = tax != null && total > 0 && diff > 0 ? total / (value * diff / 100) : null;
+  return { value, gain, tax, taxNote, exit, loadPct, loadNote, months, total, years, diff, breakEven, equity, costKnown };
+}
+
+function renderSwitch(hold, out, sigE, sigD) {
+  const box = $("switchCost");
+  if (!hold.length) { box.innerHTML = ""; return; }
+  const list = scored(schemeData || []);
+  const picks = buildPlan(out, list, optionsOn());
+  const rows = hold.map(h => {
+    const found = list.find(s => s.name.trim().toLowerCase() === h.name.trim().toLowerCase()) ||
+      (schemeData || []).find(s => s.name.trim().toLowerCase() === h.name.trim().toLowerCase());
+    if (!found) return `<tr><td>${esc(h.name)}</td><td colspan="4" class="muted">Not found in the data</td></tr>`;
+    const fc = categoryOf(found) || { id: "", l: "" };
+    const f = { ...found, cat: fc, roll3: found.r3 };
+    const isEq = EQUITY_CATS.includes(fc.id);
+    const planned = picks.find(p => isEq ? p.role === "Core equity" : (p.role === "Core debt" || p.role === "Liquidity debt"));
+    const sc = switchCost(h, { ...f, roll3: rollOf(found) }, planned ? { f: planned.f } : null);
+    const be = sc.breakEven ? (sc.breakEven < 1 ? "under 1 year" : sc.breakEven.toFixed(1) + " years") : (sc.diff != null && sc.diff <= 0 ? "no expected gain" : "n/a");
+    return `<tr><td><b>${esc(h.name)}</b><div class="muted" style="font-size:12px">${sc.years.toFixed(1)} years held</div></td>
+      <td class="num">${fmt(sc.value)}</td>
+      <td class="num">${sc.tax == null ? "not calculated" : fmt(sc.tax)}<div class="muted" style="font-size:11px">${esc(sc.taxNote)}</div></td>
+      <td class="num">${fmt(sc.exit)}<div class="muted" style="font-size:11px">${sc.loadPct}% if sold within ${Math.round(sc.months)} months<br>${esc(sc.loadNote)}</div></td>
+      <td class="num"><b>${fmt(sc.total)}</b>${sc.tax == null ? '<div class="muted" style="font-size:11px">excludes tax</div>' : ""}</td>
+      <td class="num">${be}${planned ? `<div class="muted" style="font-size:11px">vs ${esc(planned.f.name.slice(0, 40))}</div>` : ""}</td></tr>`;
+  }).join("");
+  box.innerHTML = `<div class="card" style="margin-top:14px">
+    <h3 style="margin:0 0 6px">Cost of switching</h3>
+    <table><thead><tr><th>Fund</th><th class="num">Value</th><th class="num">Tax if sold</th><th class="num">Exit load</th><th class="num">Total cost</th><th class="num">Time to earn it back</th></tr></thead><tbody>${rows}</tbody></table>
+    <p class="muted" style="font-size:12px;margin-top:10px">Time to earn it back: how long the planned fund must beat the current fund to repay the total cost, using the 3-year average returns. It is based on past data. Tax uses the rules above and is approximate. Exit loads are standard defaults unless you enter them; check the fund's own exit load. Gains and tax use the average purchase NAV. For SIP holdings, tax can differ by instalment, so check each instalment's date. Confirm tax with your tax team before a client sees this.</p>
+  </div>`;
+}
+
+// Suggested risk appetite from the light questions. Neutral answers count zero; the total sets the appetite.
+const APP_LABEL = { protect: "Capital protection", balanced: "Balanced", growth: "Growth", return: "Return-seeking" };
+function suggestAppetite(a) {
+  const parts = [];
+  let total = 0, any = false;
+  if (a.fall) { any = true; total += { no: -1, some: 0, yes: 1 }[a.fall]; parts.push("comfort with a 20% fall: " + { no: "not comfortable", some: "somewhat comfortable", yes: "comfortable" }[a.fall]); }
+  if (a.goal) { any = true; total += { protect: -1, moderate: 0, chase: 1 }[a.goal]; parts.push("stated goal: " + { protect: "protect my money", moderate: "grow moderately", chase: "chase returns" }[a.goal]); }
+  if (a.age) { any = true; total += { u35: 1, m: 0, o50: -1 }[a.age]; parts.push("age: " + { u35: "under 35", m: "35 to 50", o50: "over 50" }[a.age]); }
+  if (!any) return null;
+  const appetite = total <= -1 ? "protect" : total === 0 ? "balanced" : total === 1 ? "growth" : "return";
+  return { appetite, parts, total };
+}
+// Quick allocation from amount. Equity defaults to a moderate 50% because the risk profile is not known; the adviser can enter any share.
+// A liquid reserve is kept first (10% by default). The rest is split between equity and debt, using the planner's fund roles.
+function quickPlan() {
+  const box = $("quickOut");
+  if (!schemeData || !schemeData.length) { box.innerHTML = `<p class="muted">Fund data is still loading. Try again in a moment.</p>`; return; }
+  const amt = Math.max(0, Number($("qAmt").value) || 0);
+  const age = Number($("age").value) || 35;
+  const eqRaw = $("qEq").value.trim();
+  // Debt funds are only included when the adviser ticks the box, for a client who asks for them
+  const includeDebt = !!($("qDebt") && $("qDebt").checked);
+  const answers = { age: $("qAge").value, fall: $("qFall").value, goal: $("qGoal").value };
+  const suggestion = suggestAppetite(answers);
+  const pick = $("qRisk").value;
+  let appNote = "";
+  if (pick === "auto") {
+    RISK_APPETITE = suggestion ? suggestion.appetite : "balanced";
+    appNote = suggestion
+      ? `<p class="muted" style="font-size:12px;margin:0 0 8px">Appetite suggested from the client's answers: <b>${APP_LABEL[suggestion.appetite]}</b> (${suggestion.parts.join("; ")}). Score ${suggestion.total > 0 ? "+" : ""}${suggestion.total} on a scale of -3 to +3. Protect is -1 or below, balanced is 0, growth is 1, return-seeking is 2 or above. Equity share is set by the adviser.</p>`
+      : `<p class="muted" style="font-size:12px;margin:0 0 8px">No client answers given, so this is a generic list of <b>Balanced</b> funds. For a fuller conversation, use the full planner.</p>`;
+  } else {
+    RISK_APPETITE = pick;
+    appNote = `<p class="muted" style="font-size:12px;margin:0 0 8px">Appetite chosen by the adviser: <b>${APP_LABEL[pick]}</b>.${suggestion ? ` The client's answers suggest <b>${APP_LABEL[suggestion.appetite]}</b> (${suggestion.parts.join("; ")}). Score ${suggestion.total > 0 ? "+" : ""}${suggestion.total} on a scale of -3 to +3.` : ""}</p>`;
+  }
+  const eq = includeDebt ? Math.min(1, Math.max(0, eqRaw === "" ? 0.50 : Number(eqRaw) / 100)) : 1;
+  const reserve = 0;
+  const yearsRaw = ($("qYears").value || "").trim();
+  const years = Math.min(30, Math.max(1, yearsRaw === "" ? 5 : Number(yearsRaw) || 5));
+  const rows = [];
+  rows.push({ name: "Long-term", yrs: years, eq });
+  let picks = buildPlan({ rows }, scored(schemeData), optionsOn(), { noLiquidity: true });
+  // A fully equity portfolio has no debt share, so debt picks are dropped and the minimum of four funds is met with broad equity funds
+  if (eq >= 0.95) picks = picks.filter(p => /equity|balanced advantage/i.test(p.role) || (p.role === "Liquidity debt" && reserve > 0));
+  if (picks.length < 4 && eq >= 0.95) {
+    const used = new Set(picks.map(p => p.f.code)), usedCats = new Set(picks.map(p => p.f.cat.id));
+    const all = scored(schemeData);
+    const add = (f, role) => { used.add(f.code); usedCats.add(f.cat.id); picks.push({ f, role, goals: [] }); };
+    const topUp = (cands, role, distinct) => {
+      while (picks.length < 4) {
+        const f = chooseFrom(cands.filter(x => !used.has(x.code) && (!distinct || !usedCats.has(x.cat.id))), used, all);
+        if (!f) break;
+        add(f, role);
+      }
+    };
+    // 1. Funds from broad equity categories not yet used
+    topUp(pickFunds(all, EQUITY_UNIVERSE(), years, optionsOn(), 200).filter(f => f.hist3 && !(f.cat.id === "index" && !BROAD_INDEX.test(f.name))), "Extra equity", true);
+    // 2. A balanced advantage fund, which overlaps the equity funds least; it holds some debt, so it is labelled
+    if (picks.length < 4) {
+      const b = chooseFrom(all.filter(x => x.cat && x.cat.id === "bapf" && x.hist3 && !used.has(x.code) && eligibleCat(x.cat, years, optionsOn())), used, all);
+      if (b) add(b, "Balanced advantage");
+    }
+    // 3. A second broad fund from a category already used; it overlaps the core fund, so it is labelled
+    topUp(pickFunds(all, ["large", "flexi", "multi", "largemid", "index"], years, optionsOn(), 200).filter(f => f.hist3 && !(f.cat.id === "index" && !BROAD_INDEX.test(f.name))), "Extra equity (same category)", false);
+  }
+  const eqRoles = picks.filter(p => /equity|balanced advantage/i.test(p.role));
+  // If no equity fund suits the horizon: with 95% or more in equity, show the warning only; otherwise move the equity share to debt
+  const noEquityFund = eq > 0 && eqRoles.length === 0;
+  if (noEquityFund && eq >= 0.95) {
+    $("quickOut").innerHTML = `<div style="margin-top:12px"><p style="font-size:14px;margin:0;color:#b45309"><b>No equity fund suits a ${years}-year horizon.</b> Lengthen the horizon to at least 3 years, or reduce the equity share.</p></div>`;
+    return;
+  }
+  const debtPicks = picks.filter(p => !/equity/i.test(p.role));
+  const debtNeeded = noEquityFund ? 1 : (1 - eq);
+  if (debtNeeded > 0 && debtPicks.length === 0) {
+    $("quickOut").innerHTML = `<div style="margin-top:12px"><p style="font-size:14px;margin:0;color:#b45309"><b>No corporate, PSU or government bond fund suits a ${years}-year horizon.</b> These funds need at least 2.5 to 3 years. Lengthen the horizon, or keep this money outside the plan.</p></div>`;
+    return;
+  }
+  // The equity share is the total in equity. The liquid reserve comes out of the debt share first,
+  // and only uses equity if the debt share is too small.
+  const debtTotal = 1 - eq;
+  const eqTot = noEquityFund ? 0 : (reserve > debtTotal ? eq - (reserve - debtTotal) : eq);
+  const debtCore = noEquityFund ? Math.max(0, 1 - reserve) : Math.max(0, debtTotal - reserve);
+  const coreW = eqRoles.length === 1 ? 1 : eqRoles.length === 2 ? 0.6 : 0.4;
+  const others = eqRoles.length - 1;
+  const debtOthers = picks.filter(x => !/equity/i.test(x.role) && x.role !== "Liquidity debt").length;
+  const weight = p => {
+    if (/equity|balanced advantage/i.test(p.role)) {
+      if (p.role === "Core equity") return eqTot * coreW;
+      return others ? eqTot * (1 - coreW) / others : 0;
+    }
+    if (p.role === "Liquidity debt") return reserve;
+    return debtOthers ? debtCore / debtOthers : 0;
+  };
+  const lines = picks.map(p => ({ p, w: weight(p) })).filter(x => x.w > 0);
+  const total = lines.reduce((s, x) => s + x.w, 0) || 1;
+  const rowsHtml = lines.map(({ p, w }) => {
+    const [why, c] = ROLE_INFO[p.role] || ["", "#94a3b8"];
+    return `<tr><td><span style="display:inline-block;width:11px;height:11px;border-radius:3px;background:${c};margin-right:6px"></span><b>${esc(p.role)}</b><div class="muted" style="font-size:12px">${esc(why)}</div></td>
+      <td>${esc(p.f.name)}${p.f.hist3 ? "" : '<div style="color:#b45309;font-size:12px">Short track record: not a proven record</div>'}${p.f.replaced ? `<div class="muted" style="font-size:12px">${p.f.replaced.reason === "cap" ? `Not ${esc(p.f.replaced.name)} (score ${p.f.replaced.rank.toFixed(2)}): the plan already has two funds from ${esc(p.f.replaced.house)}. This fund scores ${p.f.rank.toFixed(2)}.` : `Chosen over ${esc(p.f.replaced.name)} (score ${p.f.replaced.rank.toFixed(2)} vs ${p.f.rank.toFixed(2)}) to spread funds across fund houses.`}</div>` : ""}</td><td class="num">${Math.round(w / total * 100)}%</td><td class="num">${fmt(w * amt)}</td></tr>`;
+  }).join("");
+  const stack = lines.map(({ p, w }) => {
+    const c = (ROLE_INFO[p.role] || ["", "#94a3b8"])[1];
+    return `<div title="${esc(p.role)}: ${Math.round(w / total * 100)}%" style="width:${(w / total * 100).toFixed(1)}%;background:${c};height:100%"></div>`;
+  }).join("");
+  const reserveText = reserve > 0 ? `, of which ${Math.round(reserve * 100)}% is kept in a liquid fund` : "";
+  const basis = !includeDebt ? "Equity only. No debt fund is included, because the client has not asked for one. Confirm the client's risk profile before any recommendation." : (eqRaw === "" ? "The equity share is a 50% default, because the client's risk profile has not been assessed. Confirm the risk profile before any recommendation." : "The equity share was entered by the adviser.");
+  // If the horizon is too short for any equity fund, say so instead of showing a debt-only mix as if it were equity
+  const warn = noEquityFund ? `<p style="font-size:14px;margin:12px 0 0;color:#b45309"><b>No equity fund suits a ${years}-year horizon.</b> The equity share has been moved to debt. Lengthen the horizon to at least 3 years to keep it in equity.</p>` : "";
+  box.innerHTML = `<div style="margin-top:12px">${appNote}${warn}
+    <div style="display:flex;height:22px;border-radius:8px;overflow:hidden;background:#eef1f6">${stack}</div>
+    <table style="margin-top:12px"><thead><tr><th>Role</th><th>Fund</th><th class="num">Share</th><th class="num">Amount</th></tr></thead><tbody>${rowsHtml}</tbody></table>
+    <p style="font-size:14px;margin:12px 0 0">About ${Math.round(eqTot * 100)}% in equity and ${Math.round((1 - eqTot) * 100)}% in debt${reserveText}. ${basis} The fund choice assumes the money stays invested for at least ${years} years.</p>
+    <p class="muted" style="font-size:12px;margin-top:8px">Before recommending, record the client's risk tolerance, income needs and any emergency savings, and revise this mix if the client's answers differ.</p>
+  </div>`;
+}
+
+function compute(p) {
+  RET.infl = (parseFloat(($("costInfl") || {}).value) || 8) / 100;
+  const cur = p.currentYear;
+  const sips = p.sips || [];
+  const totalIncome = p.income + p.otherIncome;
+  const sipTotal = sips.reduce((a, s) => a + s.monthly, 0);
+  const surplus = totalIncome - p.expenses - p.emi - sipTotal;
+  const newSipCapacity = Math.max(0, surplus * 0.6);   // keep 40% of surplus as buffer
+  const cap = capacityScore(p);
+  const tol = toleranceScore(p);
+  const stance = p.stance || "moderate";
+  const riskCap = equityCapFrom(cap.score, tol.score, stance);
+
+  // 1. Emergency reserve gap, taken from the lumpsum first
+  const reserveNeed = 6 * (p.expenses + p.emi);
+  const reserveGap = Math.max(0, reserveNeed - p.liquid);
+  const reserveFromLump = Math.min(reserveGap, p.lumpsum);
+  let avail = p.lumpsum - reserveFromLump;
+
+  // 2. Goals in priority order, each funded in today's rupees
+  const goals = [...p.goals]
+    .map(g => ({ ...g, yrs: Math.max(1, g.year - cur) }))
+    .sort((a, b) => PRIO[a.priority] - PRIO[b.priority] || a.yrs - b.yrs);
+
+  const rows = goals.map(g => {
+    let eq = Math.min(riskCap, horizonCap(g.yrs, stance));
+    if (g.priority === "must") eq = Math.max(0, eq - 10);
+    eq = clamp(eq, 0, 95) / 100;
+    const mu = eq * RET.eq + (1 - eq) * RET.debt;   // this goal's expected return, used for every value in the goal
+    const fv = g.amount * Math.pow(1 + RET.infl, g.yrs);          // cost in the target year
+    const linked = sips.filter(s => s.goal && s.goal.trim().toLowerCase() === g.name.trim().toLowerCase());
+    const sipFVtoGoal = linked.reduce((a, s) => a + sipFV(s.monthly, g.yrs * 12, mu), 0);
+    const sipPV = sipFVtoGoal / Math.pow(1 + mu, g.yrs);    // existing SIPs already working for this goal
+    const need = Math.max(0, fv / Math.pow(1 + mu, g.yrs) - sipPV);
+    const take = Math.min(need, avail);
+    avail -= take;
+    const funded = need > 0 ? take / need : 1;
+    const shortPV = need - take;
+    const shortFV = shortPV * Math.pow(1 + mu, g.yrs);
+    const rm = mu / 12, n = g.yrs * 12;
+    const sip = shortFV > 0 ? shortFV * rm / (Math.pow(1 + rm, n) - 1) : 0;
+    return { ...g, fv, need, take, funded, shortPV, sip, eq, mu, yrs: g.yrs, sipCredit: sipPV, linkedSips: linked.length };
+  });
+
+  // 3. Surplus with no fixed date, long horizon
+  const surplusEq = clamp(riskCap, 0, 95) / 100;
+
+  const eqAmt = rows.reduce((a, r) => a + r.take * r.eq, 0) + avail * surplusEq;
+  const dbAmt = p.lumpsum - eqAmt;
+
+  // 4. Bad year: equity falls 30%, debt flat
+  const loss = rows.reduce((a, r) => a + r.take * r.eq * 0.30, 0) + avail * surplusEq * 0.30;
+
+  // 5. After-tax returns by vehicle (same tax rules as the Desk)
+  const slab = p.slab;
+  const taxFD = (H) => RET.fd * (1 - slab);
+  const taxDebt = (H) => Math.pow(1 + ((Math.pow(1 + RET.debt, H) - 1) * (1 - slab)), 1 / H) - 1;
+  const taxEq = (H) => {
+    const G = Math.pow(1 + RET.eq, H) - 1;
+    const rate = H <= 1 ? 0.208 : 0.13;
+    const exempt = H > 1 ? 125000 / Math.max(1, p.lumpsum) : 0;
+    const tax = H <= 1 ? G * rate : Math.max(0, G - exempt) * rate;
+    return Math.pow(1 + G - tax, 1 / H) - 1;
+  };
+  const H = Math.max(3, Math.round(rows.length ? rows.reduce((a, r) => a + r.yrs, 0) / rows.length : 7));
+
+  // 6. Insurance check (rules of thumb, labelled as such)
+  const flags = [];
+  if (reserveGap > 0) flags.push({ c: "warn", t: `Emergency savings short by ${fmt(reserveGap)}. Reserve is taken from the lumpsum first (6 months of expenses plus EMIs).` });
+  if (cap.emiRatio > 0.4) flags.push({ c: "bad", t: "EMIs are above 40% of income. Consider clearing expensive debt before new investing." });
+  if (p.term < 10 * totalIncome * 12) flags.push({ c: "warn", t: `Term cover ${fmt(p.term)} is below 10 times annual income (${fmt(10 * totalIncome * 12)}). Rule of thumb, review needs.` });
+  if (p.health < 500000) flags.push({ c: "warn", t: `Health cover ${fmt(p.health)} is below Rs 5 lakh. Rule of thumb, review needs.` });
+  rows.forEach(r => {
+    if (r.funded < 0.999) flags.push({ c: r.priority === "must" ? "bad" : "warn", t: `"${r.name}" is ${(r.funded*100).toFixed(0)}% funded from this lumpsum. Gap in today's money ${fmt(r.shortPV)}; about ${fmt(r.sip)} a month would close it at a 10% return assumption.` });
+    if (r.yrs <= 3 && r.eq > 0.1) flags.push({ c: "bad", t: `"${r.name}" is ${r.yrs} years away but has equity. Equity should be capped at 10% for this horizon.` });
+  });
+  if (cap.score - tol.score > 25) flags.push({ c: "warn", t: `Capacity (${cap.score}) is well above stated tolerance (${tol.score.toFixed(0)}). The client may be more cautious than they can afford. Check whether fear is driving the choice.` });
+  if (tol.score - cap.score > 25) flags.push({ c: "bad", t: `Tolerance (${tol.score.toFixed(0)}) is well above capacity (${cap.score}). The client may want more risk than their finances support. Discuss before going ahead.` });
+  // Life cover gap (simple income-replacement method, rule of thumb)
+  const yrsToRetire = Math.max(0, (p.retireAge || 60) - p.age);
+  const lifeNeed = totalIncome * 12 * yrsToRetire + p.loanOutstanding;
+  const lifeHave = p.term + p.liquid;
+  const lifeGap = Math.max(0, lifeNeed - lifeHave);
+  if (p.deps > 0 && lifeGap > 0) flags.push({ c: "warn", t: `Life cover gap about ${fmt(lifeGap)}: income replacement to age ${p.retireAge || 60} plus loans, less term cover and liquid savings. Rule of thumb.` });
+
+  // Cash-flow flags
+  if (surplus < 0) flags.push({ c: "bad", t: `Monthly outgo (expenses, EMIs and SIPs) exceeds income by ${fmt(-surplus)}. The plan cannot rely on new SIPs until this is fixed.` });
+  const monthlyNeed = rows.reduce((a, r) => a + (r.funded >= 0.999 ? 0 : r.sip), 0);
+  if (monthlyNeed > newSipCapacity && monthlyNeed > 0) flags.push({ c: "warn", t: `Goals need about ${fmt(monthlyNeed)} a month of new SIPs, but the client can affordably add about ${fmt(newSipCapacity)} (60% of surplus). Goals will need more time, a lower target, or a larger lumpsum.` });
+
+  // Completeness of inputs
+  const checks = [
+    ["Age", p.age > 0], ["Dependents", p.deps !== undefined], ["Income", p.income > 0],
+    ["Monthly expenses", p.expenses > 0], ["Liquid savings", p.liquid >= 0 && p.liquid !== undefined],
+    ["Loans outstanding", p.loanOutstanding !== undefined], ["Existing investments", p.existingInv !== undefined],
+    ["Term cover", p.term !== undefined], ["Health cover", p.health !== undefined],
+    ["Existing SIPs", sips.length > 0 || p.sipsAsked === true], ["Goals", rows.length > 0],
+    ["Risk answers", p.stated !== undefined && p.reaction !== undefined]
+  ];
+  const missing = checks.filter(([, ok]) => !ok).map(([n]) => n);
+  const completeness = Math.round((checks.length - missing.length) / checks.length * 100);
+
+  if (stance !== "conservative" && cap.score < 50) flags.push({ c: "bad", t: `Planning stance is ${stance}, but capacity is only ${cap.score}. Higher equity is not supported by the client's finances. Consider a conservative stance.` });
+  if (stance === "aggressive" && tol.score < 70) flags.push({ c: "warn", t: "Aggressive stance chosen, but the client's stated willingness to take risk is not high. Confirm the client understands a 30% fall and still wants this." });
+  if (!flags.length) flags.push({ c: "ok", t: "No warnings from these inputs." });
+
+  return {
+    capacity: cap, tolerance: tol.score, riskCap, reserveNeed, reserveGap, reserveFromLump,
+    rows, surplus: avail, surplusEq, eqAmt, dbAmt, eqPct: eqAmt / p.lumpsum, loss,
+    taxBars: [["Bank FD", taxFD(H)], ["Debt mutual fund", taxDebt(H)], ["Equity mutual fund", taxEq(H)]],
+    horizonUsed: H, flags,
+    cashflow: { totalIncome, sipTotal, surplus, newSipCapacity, monthlyNeed },
+    life: { need: lifeNeed, have: lifeHave, gap: lifeGap, yrs: yrsToRetire },
+    completeness, missing
+  };
+}
+
+function fmt(n) { return "Rs " + Math.round(n || 0).toLocaleString("en-IN"); }
+
+</script>
+
+<script>
+const $ = id => document.getElementById(id);
+const val = id => { const v = parseFloat($(id).value); return isNaN(v) ? 0 : v; };
+const sel = { stated: 50, reaction: 50 };
+const CURRENT_YEAR = new Date().getFullYear();
+let goalCount = 0;
+
+function addGoal(name = "", amount = "", year = "", priority = "important") {
+  const id = ++goalCount;
+  const div = document.createElement("div");
+  div.className = "goal"; div.dataset.id = id;
+  div.innerHTML = `
+    <div class="grid3">
+      <div><label>Goal</label><input class="gname" value="${name}" placeholder="e.g. Child's education"></div>
+      <div><label>Cost today (Rs)</label><input class="gamt" type="number" value="${amount}"></div>
+      <div><label>Year needed</label><input class="gyr" type="number" value="${year}" placeholder="${CURRENT_YEAR + 5}"></div>
+    </div>
+    <div class="grid" style="margin-top:8px">
+      <div><label>How important</label>
+        <select class="gpri"><option value="must" ${priority==="must"?"selected":""}>Must have</option><option value="important" ${priority==="important"?"selected":""}>Important</option><option value="flexible" ${priority==="flexible"?"selected":""}>Flexible</option></select></div>
+      <div style="align-self:end"><button class="small" onclick="this.closest('.goal').remove()">Remove</button></div>
+    </div>`;
+  $("goals").appendChild(div);
+}
+addGoal("Child's education", 2500000, CURRENT_YEAR + 6, "must");
+addGoal("Retirement", 30000000, CURRENT_YEAR + 20, "important");
+addGoal("Car", 1000000, CURRENT_YEAR + 1, "flexible");
+
+function readGoals() {
+  return [...document.querySelectorAll(".goal")].map(g => ({
+    name: g.querySelector(".gname").value || "Unnamed goal",
+    amount: parseFloat(g.querySelector(".gamt").value) || 0,
+    year: parseInt(g.querySelector(".gyr").value) || (CURRENT_YEAR + 5),
+    priority: g.querySelector(".gpri").value
+  })).filter(g => g.amount > 0);
+}
+
+function pick(btn, group) {
+  btn.parentElement.querySelectorAll(".choice").forEach(b => b.classList.remove("on"));
+  btn.classList.add("on");
+  sel[group] = +btn.dataset.v;
+}
+
+let stanceChoice = "moderate";
+function pickStance(btn) {
+  btn.parentElement.querySelectorAll(".choice").forEach(b => b.classList.remove("on"));
+  btn.classList.add("on");
+  stanceChoice = btn.dataset.v;
+}
+
+function go(n) {
+  for (let i = 1; i <= 5; i++) $("p" + i).classList.toggle("hidden", i !== n);
+  document.querySelectorAll(".step").forEach(s => s.classList.toggle("on", +s.dataset.p === n));
+  if (n === 5) plan();
+  window.scrollTo({ top: 0, behavior: "smooth" });
+}
+document.querySelectorAll(".step").forEach(s => s.addEventListener("click", () => go(+s.dataset.p)));
+
+function addSip(name = "", monthly = "", goal = "") {
+  const div = document.createElement("div");
+  div.className = "sip";
+  div.innerHTML = `
+    <div class="grid3">
+      <div><label>Fund or SIP name</label><input class="sname" value="${name}" placeholder="e.g. Flexi cap fund"></div>
+      <div><label>Monthly amount (Rs)</label><input class="smon" type="number" value="${monthly}"></div>
+      <div><label>Goal it is for (optional)</label><input class="sgoal" value="${goal}" placeholder="e.g. Retirement"></div>
+    </div>
+    <div class="btns" style="margin-top:6px"><button class="small" onclick="this.closest('.sip').remove()">Remove</button></div>`;
+  $("sips").appendChild(div);
+}
+addSip("Flexi cap fund", 15000, "Retirement");
+addSip("Mid cap fund", 10000, "Child's education");
+function readSips() {
+  if ($("noSips").checked) return { list: [], asked: true };
+  return { list: [...document.querySelectorAll(".sip")].map(s => ({
+    name: s.querySelector(".sname").value || "SIP",
+    monthly: parseFloat(s.querySelector(".smon").value) || 0,
+    goal: s.querySelector(".sgoal").value.trim()
+  })).filter(s => s.monthly > 0), asked: true };
+}
+
+function plan() {
+  const p = {
+    currentYear: CURRENT_YEAR,
+    age: val("age"), deps: val("deps"), incomeType: $("incomeType").value,
+    income: val("income"), otherIncome: val("otherIncome"),
+    expenses: val("expenses"), emi: val("emi"), liquid: val("liquid"),
+    loanOutstanding: val("loanOutstanding"), existingInv: val("existingInv"),
+    term: val("term"), health: val("health"),
+    lumpsum: val("lumpsum"), slab: parseFloat($("slab").value),
+    stated: sel.stated, reaction: sel.reaction,
+    stance: stanceChoice,
+    goals: readGoals()
+  };
+  const sipInfo = readSips();
+  p.sips = sipInfo.list;
+  p.sipsAsked = sipInfo.asked;
+  p.retireAge = 60;
+  const out = compute(p);
+
+  // KPIs
+  const kcol = out.riskCap >= 60 ? "" : "";
+  $("clientTitle").textContent = ($("clientName").value.trim() ? "Plan for " + $("clientName").value.trim() : "Plan");
+  $("kpis").innerHTML = `
+    <div class="kpi"><div class="lbl">Capacity to take risk</div><div class="big">${out.capacity.score}/100</div><div class="muted">Life situation</div></div>
+    <div class="kpi"><div class="lbl">Willingness</div><div class="big">${out.tolerance.toFixed(0)}/100</div><div class="muted">From the risk answers</div></div>
+    <div class="kpi"><div class="lbl">Equity cap</div><div class="big">${out.riskCap}%</div><div class="muted">Lower of the two</div></div>
+    <div class="kpi"><div class="lbl">Overall equity in lumpsum</div><div class="big">${(out.eqPct*100).toFixed(0)}%</div><div class="muted">${fmt(out.eqAmt)} of ${fmt(p.lumpsum)}</div></div>`;
+
+  // Donut: reserve / goal equity / goal debt / surplus
+  const reserve = out.reserveFromLump;
+  const eqGoal = out.rows.reduce((a, r) => a + r.take * r.eq, 0);
+  const dbGoal = out.rows.reduce((a, r) => a + r.take * (1 - r.eq), 0);
+  const surEq = out.surplus * out.surplusEq, surDb = out.surplus * (1 - out.surplusEq);
+  const parts = [
+    ["Emergency savings", reserve, "#f59e0b"],
+    ["Equity for goals", eqGoal + surEq, "#2563eb"],
+    ["Debt for goals", dbGoal + surDb, "#22c55e"]
+  ].filter(x => x[1] > 0);
+  let acc = 0;
+  const C = 2 * Math.PI * 15.9155;
+  $("donut").innerHTML = parts.map(([n, v, c]) => {
+    const frac = v / p.lumpsum * 100;
+    const dash = `${frac} ${100 - frac}`;
+    const off = 25 - acc; acc += frac;
+    return `<circle cx="21" cy="21" r="15.9155" fill="none" stroke="${c}" stroke-width="6" stroke-dasharray="${dash}" stroke-dashoffset="${off}"></circle>`;
+  }).join("") + `<text x="21" y="22" text-anchor="middle" font-size="4.5" font-weight="700" fill="#1b2333">${fmt(p.lumpsum).replace("Rs ","Rs ")}</text>`;
+  $("splitLegend").innerHTML = parts.map(([n, v, c]) =>
+    `<div><span style="display:inline-block;width:11px;height:11px;background:${c};border-radius:3px;margin-right:6px"></span>${n}: <b>${fmt(v)}</b></div>`).join("") || "<span class='muted'>Enter a lumpsum.</span>";
+
+  // Tax bars
+  const maxR = Math.max(...out.taxBars.map(t => t[1]), 0.01);
+  const colors = ["#94a3b8", "#22c55e", "#2563eb"];
+  $("taxBars").innerHTML = out.taxBars.map(([n, v], i) => `
+    <div style="display:flex;justify-content:space-between;font-size:14px"><span>${n}</span><b>${(v*100).toFixed(2)}%</b></div>
+    <div class="bar"><div style="width:${v/maxR*100}%;background:${colors[i]}"></div></div>`).join("");
+
+  // Goal table, with the chance of reaching each goal
+  const probList = scored((schemeData || []));
+  const probPicks = buildPlan(out, probList, optionsOn());
+  const probCore = probPicks.find(p => p.role === "Core equity");
+  const probDebt = probPicks.find(p => p.role === "Core debt") || probPicks.find(p => p.role === "Liquidity debt");
+  const sigE = probCore && probCore.f.vol5 != null ? probCore.f.vol5 / 100 : 0.15;
+  const sigD = probDebt && probDebt.f.vol5 != null ? probDebt.f.vol5 / 100 : 0.02;
+  const hold = readHoldings();
+  if (hold.length) {
+    const hc = holdingsCheck(hold, (schemeData || []));
+    $("holdingsCheck").innerHTML = `<h3 style="margin-top:14px">Existing portfolio: ${esc(hc.verdict)}</h3>
+      <div class="muted">${hc.lines.map(esc).join("<br>")}${hc.missing.length ? "<br>Not found in data: " + hc.missing.map(esc).join(", ") + ". Check the names or pick from the list." : ""}</div>`;
+  } else {
+    $("holdingsCheck").innerHTML = "";
+  }
+  renderSwitch(hold, out, sigE, sigD);
+  const levers = out.rows.map(r => ({ r, L: goalLevers(r, sigE, sigD) })).filter(x => x.L);
+  $("levers").innerHTML = levers.length ? `
+    <h3 style="margin-top:14px">Changes that get each goal to 75%</h3>
+    ${levers.map(({ r, L }) => `<div class="goal"><b>${esc(r.name)}</b> is at ${Math.round(L.base * 100)}% today. Options, in the order an adviser would usually weigh them:
+      <ol style="margin:6px 0 0 18px">
+        <li>Raise the monthly SIP by ${fmt(L.sipAdd)}, to about ${fmt(L.sipNeed)} a month. Reaches 75%.</li>
+        <li>Add 10 points of equity (to ${Math.round(L.eq2 * 100)}%). Chance becomes ${Math.round(L.eqP * 100)}%.</li>
+        <li>Move the goal back two years. Chance becomes ${Math.round(L.delayP * 100)}%, but the cost rises with inflation.</li>
+      </ol></div>`).join("")}`
+    : `<p class="muted">Every goal is at or above 75%.</p>`;
+
+  $("goalTable").innerHTML = `
+    <thead><tr><th>Goal</th><th class="num">Years</th><th class="num">Cost then</th><th class="num">Needed today</th><th>Funded</th><th class="num">Monthly SIP to close gap</th><th class="num">Equity</th><th class="num">Chance of reaching</th></tr></thead>
+    <tbody>${out.rows.length ? out.rows.map(r => `<tr>
+      <td><b>${esc(r.name)}</b><div class="muted">${r.priority === "must" ? "Must have" : r.priority === "important" ? "Important" : "Flexible"} · by ${r.year}</div></td>
+      <td class="num">${r.yrs}</td>
+      <td class="num">${fmt(r.fv)}</td>
+      <td class="num">${fmt(r.need)}</td>
+      <td style="min-width:120px"><div class="bar"><div style="width:${Math.min(100, r.funded*100)}%;background:${r.funded>=0.999?"#15803d":r.funded>0.5?"#f59e0b":"#b91c1c"}"></div></div>${(r.funded*100).toFixed(0)}%</td>
+      <td class="num">${r.funded >= 0.999 ? "None" : fmt(r.sip)}</td>
+      <td class="num">${Math.round(r.eq*100)}%</td><td class="num">${Math.round(goalProbability(r, sigE, sigD) * 100)}%</td></tr>`).join("") : `<tr><td colspan="8" class="muted">No goals entered.</td></tr>`}</tbody>
+    <tfoot><tr><td colspan="8" class="muted" style="font-size:12px">Chance of reaching: share of 2,000 simulated paths that reach the goal's cost, including the SIP. Expected returns are the planner's assumptions (equity ${Math.round(RET.eq*100)}%, debt ${Math.round(RET.debt*100)}%). Volatility comes from the funds picked for each goal's role. Equity and debt are treated as independent. Based on past data, not a guarantee.</td></tr></tfoot>`;
+
+  // Bad year
+  const months = p.expenses > 0 ? out.loss / p.expenses : 0;
+  $("badYear").innerHTML = `
+    <div class="big" style="color:#b91c1c">${fmt(out.loss)}</div>
+    <div class="bar"><div style="width:${Math.min(100, months/12*100)}%;background:#b91c1c"></div></div>
+    <p class="muted">About ${months.toFixed(1)} months of the client's essential expenses. Debt holdings assumed flat. The bar is out of 12 months.</p>`;
+
+  // Flags
+  $("flags").innerHTML = out.flags.map(f => `<div class="flag ${f.c==="bad"?"bad":f.c==="ok"?"ok":""}">${esc(f.t)}</div>`).join("");
+
+  // Cash flow
+  const cf = out.cashflow;
+  $("cashflow").innerHTML = `
+    <div class="row3" style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+      <div>Income (incl. other)</div><div style="text-align:right"><b>${fmt(cf.totalIncome)}</b></div>
+      <div>Existing SIPs</div><div style="text-align:right"><b>${fmt(cf.sipTotal)}</b></div>
+      <div>Left after expenses, EMIs and SIPs</div><div style="text-align:right"><b>${fmt(cf.surplus)}</b></div>
+      <div>New SIP the client can afford (60% of surplus)</div><div style="text-align:right"><b>${fmt(cf.newSipCapacity)}</b></div>
+      <div>New SIP the goals need</div><div style="text-align:right"><b>${fmt(cf.monthlyNeed)}</b></div>
+    </div>`;
+
+  // Life cover
+  const lf = out.life;
+  $("lifeCover").innerHTML = `
+    <div>Income to replace until age 60: <b>${fmt(lf.need)}</b></div>
+    <div>Term cover and liquid savings: <b>${fmt(lf.have)}</b></div>
+    <div style="margin-top:6px">${lf.gap > 0
+      ? `Gap about <b style="color:#b91c1c">${fmt(lf.gap)}</b>. Review term cover.`
+      : `<b style="color:#15803d">No gap on this rule.</b>`}</div>
+    <div class="muted" style="margin-top:6px">Income replacement method, rule of thumb. Not a substitute for a needs analysis.</div>`;
+
+  // Completeness
+  $("compBar").style.width = out.completeness + "%";
+  $("compText").textContent = out.missing.length
+    ? `${out.completeness}% complete. Missing: ${out.missing.join(", ")}.`
+    : `${out.completeness}% complete. All main inputs entered.`;
+
+  renderSummary(out, sigE, sigD);
+  renderShortlist(out);
+
+  // Capacity notes
+  $("capNotes").innerHTML = out.capacity.notes.map(n => `<li>${esc(n)}</li>`).join("") || "<li>No adjustments.</li>";
+}
+
+function esc(s) { return String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+
+/* ===== FUND SELECTION: all SEBI categories ===== */
+// Each category: group, label, match pattern on the AMFI category text, horizon range (years),
+// optional flag (shown only if the adviser switches it on), and notes for the adviser.
+const CATS = [
+  // Equity
+  { id: "large", g: "Equity", l: "Large cap", re: /large cap fund/i, minH: 3 },
+  { id: "flexi", g: "Equity", l: "Flexi cap", re: /flexi cap/i, minH: 3 },
+  { id: "multi", g: "Equity", l: "Multi cap", re: /multi cap/i, minH: 3 },
+  { id: "largemid", g: "Equity", l: "Large & mid cap", re: /large (&|and) mid cap/i, minH: 3 },
+  { id: "mid", g: "Equity", l: "Mid cap", re: /mid cap fund/i, minH: 3 },
+  { id: "small", g: "Equity", l: "Small cap", re: /small cap fund/i, minH: 3, note: "High volatility" },
+  { id: "focused", g: "Equity", l: "Focused", re: /focused fund/i, minH: 3 },
+  { id: "value", g: "Equity", l: "Value / contra", re: /value fund|contra fund/i, minH: 3 },
+  { id: "divyield", g: "Equity", l: "Dividend yield", re: /dividend yield/i, minH: 3 },
+  { id: "index", g: "Equity", l: "Index (passive)", re: /index fund(?!s? - debt)/i, minH: 3 },
+  { id: "elss", g: "Equity", l: "ELSS (80C tax saving)", re: /elss|equity linked savings/i, minH: 3, opt: "elss", note: "3-year lock-in" },
+  { id: "sectoral", g: "Equity", l: "Sectoral / thematic", re: /sectoral|thematic/i, minH: 3, opt: "sectoral", note: "Concentrated in one sector or theme" },
+  // Debt
+  { id: "overnight", g: "Debt", l: "Overnight", re: /overnight/i, minH: 0, maxH: 1 },
+  { id: "liquid", g: "Debt", l: "Liquid", re: /liquid fund/i, minH: 0, maxH: 1 },
+  { id: "mm", g: "Debt", l: "Money market", re: /money market/i, minH: 0.5, maxH: 2 },
+  { id: "ultrashort", g: "Debt", l: "Ultra short duration", re: /ultra short/i, minH: 0.5, maxH: 2 },
+  { id: "lowdur", g: "Debt", l: "Low duration", re: /low duration/i, minH: 1, maxH: 3 },
+  { id: "shortdur", g: "Debt", l: "Short duration", re: /short duration/i, minH: 2, maxH: 4 },
+  { id: "meddur", g: "Debt", l: "Medium duration", re: /medium duration/i, minH: 3, maxH: 5, note: "Interest rate risk" },
+  { id: "medlong", g: "Debt", l: "Medium to long duration", re: /medium to long/i, minH: 3, maxH: 6, note: "Interest rate risk" },
+  { id: "longdur", g: "Debt", l: "Long duration", re: /long duration/i, minH: 5, note: "High interest rate risk" },
+  { id: "corp", g: "Debt", l: "Corporate bond", re: /corporate bond/i, minH: 3 },
+  { id: "bankpsu", g: "Debt", l: "Banking & PSU", re: /banking and psu/i, minH: 2.5 },
+  { id: "dynbond", g: "Debt", l: "Dynamic bond", re: /dynamic bond/i, minH: 3, note: "Duration changes with rate views" },
+  { id: "credit", g: "Debt", l: "Credit risk", re: /credit risk/i, minH: 3, note: "Lower-rated bonds: default risk" },
+  { id: "floater", g: "Debt", l: "Floater", re: /floater|floating/i, minH: 2 },
+  { id: "tmf", g: "Debt", l: "Target maturity", re: /target matur/i, minH: 1, note: "Held to a fixed maturity date; matches a dated goal" },
+  { id: "passivedebt", g: "Debt", l: "Passive debt (index / ETF)", re: /index funds? - debt funds|bharat bond|debt index|passive debt|sdl|ibx/i, minH: 2, note: "Tracks a debt index; interest rate risk" },
+  { id: "gilt10", g: "Debt", l: "Gilt, 10-year constant duration", re: /10.year.*gilt|gilt.*10/i, minH: 5, note: "Interest rate risk" },
+  { id: "gilt", g: "Debt", l: "Gilt", re: /gilt/i, minH: 3, note: "Sovereign, interest rate risk" },
+  // Hybrid
+  { id: "conserv", g: "Hybrid", l: "Conservative hybrid", re: /conservative hybrid/i, minH: 2, maxH: 5, note: "Usually taxed at slab rate (equity below 65%)" },
+  { id: "balanced", g: "Hybrid", l: "Balanced hybrid", re: /balanced hybrid/i, minH: 3, note: "Equity share determines tax; check" },
+  { id: "aggr", g: "Hybrid", l: "Aggressive hybrid", re: /aggressive hybrid/i, minH: 5, note: "Equity taxed if 65%+ in equity" },
+  { id: "bapf", g: "Hybrid", l: "Balanced advantage / dynamic asset", re: /balanced advantage|dynamic asset allocation/i, minH: 3, note: "Equity share changes over time; check tax" },
+  { id: "multiasset", g: "Hybrid", l: "Multi asset allocation", re: /multi asset allocation/i, minH: 5, note: "Check equity share for tax" },
+  { id: "arb", g: "Hybrid", l: "Arbitrage", re: /arbitrage/i, minH: 0.5, opt: "tax", note: "Equity-taxed; cash-like returns. Tax team to confirm" },
+  { id: "eqsav", g: "Hybrid", l: "Equity savings", re: /equity savings/i, minH: 2, opt: "tax", note: "Equity-taxed; tax team to confirm" },
+  // Solution-oriented (lock-in)
+  { id: "retire", g: "Solution", l: "Retirement fund", re: /retirement fund/i, minH: 5, opt: "solution", note: "Lock-in until retirement age" },
+  { id: "children", g: "Solution", l: "Children's fund", re: /children/i, minH: 5, opt: "solution", note: "Lock-in until child's age" },
+  // Other
+  { id: "fof", g: "Other", l: "Fund of funds", re: /^(?!.*overseas).*(fund of funds|\bfof\b)/i, minH: 3, opt: "fof", note: "Holds other funds: extra cost layer" },
+  { id: "gold", g: "Other", l: "Gold / silver ETF and FoF", re: /gold|silver/i, minH: 3, opt: "gold", note: "Diversifier, no income" },
+  { id: "intl", g: "Other", l: "International / overseas", re: /overseas|international|global|nasdaq|us equity/i, minH: 3, opt: "intl", note: "Currency and foreign-market risk" }
+];
+const GROUPS = ["Equity", "Debt", "Hybrid", "Solution", "Other"];
+
+function etfCategory(f) {
+  const n = f.name || "", c = f.category || "";
+  const pick = id => CATS.find(x => x.id === id) || null;
+  if (/gold|silver/i.test(n)) return pick("gold");
+  if (/gilt/i.test(n)) return pick("gilt");
+  if (/liquid/i.test(n)) return pick("liquid");
+  if (/overnight/i.test(n)) return pick("overnight");
+  if (/bond|sdl|ibx|bharat|debt|g-?sec/i.test(n)) return pick("passivedebt");
+  if (/equity etf|other etf/i.test(c) && BROAD_INDEX.test(n)) return pick("index");
+  return null;
+}
+function categoryOf(fund) {
+  const cat = fund.category || "", name = fund.name || "";
+  if (/\bETF\b/i.test(name) || /etf/i.test(cat)) return etfCategory(fund);
+  if (/index/i.test(cat) && /sdl|ibx|g-?sec|gilt|bharat bond|debt|bond|cpse|maturity/i.test(name))
+    return CATS.find(c => c.id === "passivedebt") || null;
+  return CATS.find(c => c.re.test(cat)) || null;
+}
+function optionsOn() {
+  const on = new Set();
+  ["elss", "sectoral", "tax", "solution", "fof", "gold", "intl"].forEach(k => { const e = document.getElementById("opt_" + k); if (e && e.checked) on.add(k); });
+  return on;
+}
+function eligibleCat(c, yrs, on) {
+  if (yrs < c.minH) return false;
+  if (c.maxH !== undefined && yrs > c.maxH) return false;
+  if (c.opt && !on.has(c.opt)) return false;
+  return true;
+}
+function navTime(s) {
+  const p = (s || "").split("-");
+  const m = { Jan: 0, Feb: 1, Mar: 2, Apr: 3, May: 4, Jun: 5, Jul: 6, Aug: 7, Sep: 8, Oct: 9, Nov: 10, Dec: 11 }[p[1]];
+  return (p.length === 3 && m !== undefined) ? Date.UTC(+p[2], m, +p[0]) : 0;
+}
+// Risk appetite sets how funds are ranked: return against volatility and worst fall.
+// Fund-house rule: no more than HOUSE_CAP funds from one house. A fund from another house replaces the top pick
+// when it scores within HOUSE_MARGIN points of it and the top pick's house is already in the plan.
+const HOUSE_CAP = 2;
+const HOUSE_MARGIN = 1;
+let RISK_APPETITE = "balanced";
+const APPETITE_WEIGHTS = {
+  protect: { ret: 0.2, vol: 1.0, mdd: 0.5 },
+  balanced: { ret: 0.5, vol: 0.5, mdd: 0.2 },
+  growth: { ret: 0.8, vol: 0.4, mdd: 0.1 },
+  return: { ret: 1.0, vol: 0.2, mdd: 0.0 }
+};
+function scored(schemes) {
+  const latest = Math.max(...schemes.map(s => navTime(s.navDate)));
+  const DAY = 86400000;
+  // ETFs have no direct/regular split, so they are taken on their own. Sector and thematic ETFs are left out.
+  const isEtf = s => /\bETF\b/i.test(s.name) && !/fund of fund|fof|regular|sector|thematic|bank|pharma|\bit\b|auto|energy|infra|consumption|manufactur|health|financ|realty|metal|media|fmcg|tech|psu/i.test(s.name);
+  // Full history: 3-year return and 5-year volatility. Newer funds: return since launch and volatility over their history.
+  const fullHist = s => s.r3 != null && s.vol5 != null && s.r3 !== 0 && s.vol5 !== 0;
+  const shortHist = s => !fullHist(s) && s.r_since != null && s.vol_avail != null && s.r_since !== 0 && s.vol_avail !== 0;
+  const arr = schemes.filter(s => (/regular/i.test(s.name) && /growth/i.test(s.name)) && !/close ended/i.test(s.category || "") &&
+      !/idcw|dividend payout|dividend reinvest|bonus|unclaimed|redemption plan/i.test(s.name) &&
+      (fullHist(s) || shortHist(s)) &&
+      latest - navTime(s.navDate) <= 45 * DAY)
+    .map(s => {
+      if (fullHist(s)) {
+        const wins = [s.r3, s.r3_12, s.r3_24].filter(v => v != null);
+        const roll = wins.reduce((a, b) => a + b, 0) / wins.length;
+        return { ...s, roll3: roll, cat: categoryOf(s), score: roll - 0.5 * s.vol5 };
+      }
+      return { ...s, roll3: s.r_since, cat: categoryOf(s), score: s.r_since - 0.5 * s.vol_avail };
+    })
+    .filter(s => s.cat)
+    .map(s => ({ ...s, hist3: s.r3 != null, hist5: s.r5 != null, riskMdd: s.mdd5 != null ? s.mdd5 : (s.mdd_avail != null ? s.mdd_avail : -100) }));
+  // Consistency: how many of the three 3-year windows the fund was at or above its category's median
+  const med = {};
+  ["r3", "r3_12", "r3_24"].forEach(k => {
+    const groups = {};
+    arr.forEach(x => { if (x[k] != null) (groups[x.cat.id] = groups[x.cat.id] || []).push(x[k]); });
+    Object.keys(groups).forEach(c => { const v = groups[c].slice().sort((a, b) => a - b); med[c + "|" + k] = v[Math.floor(v.length / 2)]; });
+  });
+  arr.forEach(x => { x.consistency = ["r3", "r3_12", "r3_24"].filter(k => x[k] != null && x[k] >= med[x.cat.id + "|" + k]).length; });
+  // Ranked by the client's risk appetite: return, less volatility, less worst fall; consistency breaks ties
+  const W = APPETITE_WEIGHTS[RISK_APPETITE] || APPETITE_WEIGHTS.balanced;
+  const sc = x => W.ret * x.roll3 - W.vol * (x.vol5 != null ? x.vol5 : (x.vol_avail != null ? x.vol_avail : 0)) + W.mdd * x.riskMdd;
+  arr.sort((a, b) => (sc(b) - sc(a)) || (b.consistency - a.consistency));
+  arr.forEach(x => { x.rank = sc(x); });
+  return arr;
+}
+// Pick the best funds for one bucket, at most two per category so no single category dominates
+function pickFunds(list, cats, yrs, on, limit) {
+  const out = [], perCat = {};
+  for (const f of list) {
+    if (!cats.includes(f.cat.id)) continue;
+    const c = f.cat;
+    if (!eligibleCat(c, yrs, on)) continue;
+    perCat[c.id] = (perCat[c.id] || 0) + 1;
+    if (perCat[c.id] > 2) continue;
+    out.push(f);
+    if (out.length >= limit) break;
+  }
+  return out;
+}
+const pctTxt = v => (v === null || v === undefined) ? "n/a" : v.toFixed(2) + "%";
+const fmtFall = v => (v === null || v === undefined) ? "n/a" : (v === 0 ? "no fall seen" : v.toFixed(1) + "%");
+// items: [{ f, goals }] ; goals (optional) is the list of goal names this fund serves
+function fundRowsFull(items) {
+  if (!items.length) return `<div class="muted">No funds match in the data for these settings.</div>`;
+  const showRole = items.some(x => x.role);
+  const showGoals = items.some(x => x.goals);
+  return `<table><thead><tr><th>Fund</th>${showRole ? "<th>Role in plan</th>" : ""}${showGoals ? "<th>Used for</th>" : ""}<th class="num">1y</th><th class="num">3y</th><th class="num">5y</th><th class="num">7y</th><th class="num">10y</th><th class="num">Since launch</th><th class="num">Volatility</th><th class="num">Max fall</th><th class="num">Expense ratio</th></tr></thead><tbody>
+    ${items.map(({ f, goals, role }) => `<tr><td><b>${esc(f.name)}</b><div class="muted">${esc(f.amc)} · ${esc(f.cat.l)}${f.cat.note ? " · " + esc(f.cat.note) : ""}${f.r5 != null ? " · 5+ yrs history" : f.r3 != null ? " · 3+ yrs history" : f.since_years != null ? " · " + f.since_years + " yrs history · <span style=\"color:#b45309\">short track record: not a proven record</span>" : ""}</div></td>
+      ${showRole ? `<td>${esc(role || "")}</td>` : ""}
+      ${showGoals ? `<td>${goals ? goals.map(esc).join(", ") : ""}</td>` : ""}
+      <td class="num">${pctTxt(f.r1)}</td><td class="num">${pctTxt(f.r3)}</td><td class="num">${pctTxt(f.r5)}</td><td class="num">${pctTxt(f.r7)}</td><td class="num">${pctTxt(f.r10)}</td><td class="num">${f.r_inc == null ? "n/a" : pctTxt(f.r_inc) + `<div class="muted" style="font-size:11px">${f.inc_years} yrs</div>`}</td>
+      <td class="num">${(f.vol5 != null ? f.vol5 : f.vol_avail) == null ? "n/a" : (f.vol5 != null ? f.vol5 : f.vol_avail).toFixed(1) + "%"}</td>
+      <td class="num">${fmtFall(f.mdd5)}</td><td class="num">${f.ter == null ? "n/a" : f.ter.toFixed(2) + "%"}</td></tr>`).join("")}</tbody></table>`;
+}
+let schemeData = null, schemeNavDate = "";
+async function loadSchemes() {
+  if (schemeData) return schemeData;
+  const r = await fetch("../data/schemes.json", { cache: "no-store" });
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const j = await r.json();
+  schemeNavDate = j.navDate || "";
+  schemeData = j.schemes;
+  try {
+    const e = await (await fetch("../data/expense.json", { cache: "no-store" })).json();
+    const map = new Map(e.rows);
+    schemeData.forEach(s => { const v = map.get(normName((s.name || "").split(/\s-\s/)[0])); if (v != null) s.ter = v; });
+  } catch (err) { /* expense ratios are optional */ }
+  try {
+    const L = await (await fetch("../data/loads.json", { cache: "no-store" })).json();
+    const byName = new Map(L.rows.map(r => [normName((r.name || "").split(/\s-\s/)[0]), r]));
+    schemeData.forEach(s => {
+      const r = byName.get(normName((s.name || "").split(/\s-\s/)[0]));
+      if (r) s.exitLoad = { text: r.load || "", ...parseLoad(r.load || "") || { parsed: false } };
+    });
+  } catch (err) { /* exit loads are optional */ }
+  fillSchemeList();
+  return schemeData;
+}
+// Reads the exit load percentage and period from AMFI's text. Returns null if it cannot be read.
+function parseLoad(text) {
+  if (!text || !String(text).trim()) return null;
+  const t = String(text).replace(/\s+/g, " ");
+  const pm = t.match(/(\d+(?:\.\d+)?)\s*%/);
+  if (!pm) return /nil|not applicable|no exit load/i.test(t) ? { pct: 0, months: 0, parsed: true } : null;
+  const at = pm.index;
+  let best = null, bestDist = Infinity;
+  const re = /(\d+)\s*(day|month|year)s?/gi;
+  let m;
+  while ((m = re.exec(t)) !== null) {
+    const dist = Math.abs(m.index - at);
+    if (dist < bestDist && dist < 160) { best = m; bestDist = dist; }
+  }
+  if (!best) return null;
+  const n = parseInt(best[1], 10), unit = best[2].toLowerCase();
+  const months = unit === "day" ? n / 30 : unit === "year" ? n * 12 : n;
+  return { pct: parseFloat(pm[1]), months: Math.round(months), parsed: true };
+}
+function normName(s) { return (s || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim(); }
+function fillSchemeList() {
+  const dl = document.getElementById("schemeList");
+  if (!dl || !schemeData) return;
+  const names = [...new Set(schemeData.map(s => s.name))].sort();
+  dl.innerHTML = names.map(n => `<option value="${n.replace(/"/g, "&quot;")}"></option>`).join("");
+}
+function coverageHtml(schemes) {
+  const counts = {};
+  schemes.forEach(s => { const c = categoryOf(s); if (c) counts[c.id] = (counts[c.id] || 0) + 1; });
+  const missing = CATS.filter(c => !counts[c.id]).map(c => c.l);
+  return `<details style="margin-top:10px"><summary>Category coverage</summary>
+    <p class="muted">${Object.keys(counts).length} of ${CATS.length} categories have funds in the shortlist pool.</p>
+    ${missing.length ? `<p class="muted">No funds found yet for: ${missing.map(esc).join(", ")}. No regular growth fund with complete history is available in these categories at present.</p>` : ""}</details>`;
+}
+// Builds the client's fund set by role, not by goal. Ideal is 4 to 6 funds.
+// Each role takes the best eligible fund from a preferred list of fund types; a role is added only if a goal needs it.
+const BROAD_INDEX = /nifty 50|sensex(?! next)|nifty 100|nifty 500|bse 500|bse 100|total market/i;
+// Picks the best candidate, applying the fund-house rule. Candidates are in score order.
+function chooseFrom(cands, used, list) {
+  const houseCount = amc => list.filter(x => used.has(x.code) && x.amc === amc).length;
+  const ok = cands.filter(x => houseCount(x.amc) < HOUSE_CAP);
+  if (!ok.length) return null;
+  const top = ok[0];
+  // The highest-ranked candidate excluded by the cap, if it ranks above the pick
+  const capped = cands.find(x => houseCount(x.amc) >= HOUSE_CAP);
+  let result = top;
+  if (houseCount(top.amc) > 0) {
+    const alt = ok.find(x => x.amc !== top.amc && top.rank - x.rank <= HOUSE_MARGIN);
+    if (alt) { alt.replaced = { name: top.name, rank: top.rank, house: top.amc, reason: "spread" }; result = alt; }
+  }
+  if (result === top && capped && capped.rank > result.rank) {
+    result.replaced = { name: capped.name, rank: capped.rank, house: capped.amc, reason: "cap" };
+  }
+  return result;
+}
+// Every equity category except sector, thematic and tax-saver funds, which are added only when a client asks
+const EQUITY_UNIVERSE = () => CATS.filter(c => c.g === "Equity" && c.id !== "sectoral" && c.id !== "elss").map(c => c.id);
+function buildPlan(out, list, on, opts = {}) {
+  const picks = [], used = new Set();
+  // Core equity needs 3 years of history and a worst fall of at least 10%; other roles need 3 years.
+  // A newer fund is only chosen when no fund with enough history is available.
+  const strictOk = (role, x) => role === "Core equity" ? (x.hist3 && x.riskMdd <= -10) : x.hist3;
+  const bestFor = (role, cats, yrs, excludeCats) => {
+    const base = pickFunds(list, cats, yrs, on, 300).filter(x =>
+      !used.has(x.code) && !(excludeCats || []).includes(x.cat.id) &&
+      (x.cat.id !== "index" || BROAD_INDEX.test(x.name)));
+    return chooseFrom(base.filter(x => strictOk(role, x)), used, list)
+      || chooseFrom(base.filter(x => x.hist3), used, list)
+      || chooseFrom(base, used, list);
+  };
+  const takePref = (role, typeIds, yrs, excludeCats) => {
+    for (const id of typeIds) {
+      const f = bestFor(role, [id], yrs, excludeCats);
+      if (f) {
+        used.add(f.code);
+        const p = { f, role, goals: [] };
+        picks.push(p);
+        return p;
+      }
+    }
+    return null;
+  };
+  const eqGoals = out.rows.filter(r => r.eq > 0.05);
+  const debtGoals = out.rows.filter(r => r.eq < 0.95);
+  const shortDebt = opts.noLiquidity ? [] : debtGoals.filter(r => r.yrs <= 2);
+  const longDebt = opts.noLiquidity ? debtGoals : debtGoals.filter(r => r.yrs > 2);
+  const eqYrs = eqGoals.length ? Math.min(...eqGoals.map(r => r.yrs)) : 0;
+  // Broad equity only: every equity category except sectoral/thematic. Index funds must be broad-market.
+  const broadEq = CATS.filter(c => c.g === "Equity" && c.id !== "sectoral" && c.id !== "elss").map(c => c.id);
+  // Core = diversified base for every client. Satellite (second equity) = the higher-risk tilt.
+  const coreCats = ["flexi", "multi", "largemid", "large", "index"];
+  const satelliteCats = ["mid", "small", "focused", "value", "contra", "divyield"];
+  const takeFrom = (role, cats, yrs, excludeCats) => {
+    const f = bestFor(role, cats, yrs, excludeCats);
+    if (!f) return null;
+    used.add(f.code);
+    const p = { f, role, goals: [] };
+    picks.push(p);
+    return p;
+  };
+  const eqCore = eqGoals.length ? takeFrom("Core equity", coreCats, eqYrs, []) : null;
+  let eqSecond = null;
+  const heavyEq = eqGoals.filter(r => r.eq >= 0.5);
+  if (eqCore && heavyEq.length && Math.max(...heavyEq.map(r => r.yrs)) >= 5)
+    eqSecond = takeFrom("Second equity", satelliteCats, Math.min(...heavyEq.map(r => r.yrs)), [eqCore.f.cat.id]);
+  else if (eqCore && eqGoals.some(r => r.eq >= 0.3) && eqYrs >= 3)
+    // A diversifying equity fund from 3 years, when equity is at least 30% of the goal
+    eqSecond = takeFrom("Extra equity", ["large", "largemid", "index", "multi", "flexi"], eqYrs, [eqCore.f.cat.id]);
+  const liquidity = shortDebt.length
+    ? takePref("Liquidity debt", ["overnight", "liquid", "ultrashort", "mm"], Math.min(...shortDebt.map(r => r.yrs)), []) : null;
+  const coreDebt = longDebt.length
+    ? takePref("Core debt", opts.noLiquidity ? ["corp", "bankpsu", "gilt"] : ["corp", "bankpsu", "shortdur", "meddur", "gilt"], Math.min(...longDebt.map(r => r.yrs)),
+        liquidity ? [liquidity.f.cat.id] : []) : null;
+  if (on.has("solution")) out.rows.forEach(r => { if (r.yrs >= 5) takePref("Lock-in", ["retire", "children"], r.yrs, []); });
+  if (["fof", "gold", "intl"].some(k => on.has(k))) takePref("Optional", ["fof", "gold", "intl"], Math.min(...out.rows.map(r => r.yrs)), []);
+  // No existing funds: the portfolio must hold at least 4 funds. Add diversifying funds if the goals gave fewer.
+  if (!readHoldings().length) {
+    const minYrs = Math.min(...out.rows.map(r => r.yrs));
+    let guard = 0;
+    while (picks.length < 4 && guard++ < 4) {
+      const usedCats = picks.map(p => p.f.cat.id);
+      if (eqGoals.length) takeFrom("Extra equity", EQUITY_UNIVERSE(), eqYrs, usedCats);
+      if (picks.length >= 4) break;
+      const d = takeFrom("Extra debt", opts.noLiquidity ? ["corp", "bankpsu", "gilt"] : ["corp", "bankpsu", "shortdur", "liquid", "ultrashort", "overnight", "meddur"], Math.max(1, minYrs), usedCats);
+      if (!d && picks.length < 4 && guard > 3) break;
+    }
+  }
+  out.rows.forEach(r => {
+    const use = p => { if (p && !p.goals.includes(r.name)) p.goals.push(r.name); };
+    if (r.eq > 0.05) { use(eqCore); if (r.eq >= 0.5) use(eqSecond); }
+    if (r.eq < 0.95) use(r.yrs <= 2 ? liquidity : coreDebt);
+  });
+  return picks;
+}
+
+// Portfolio check: equity/debt split, worst-case fall (weighted worst falls), and fund-house overlap warning.
+// Weights are rules of thumb: core 60% / satellite 40% of equity; liquidity and core debt 50/50 of debt.
+function portfolioCheck(picks, out) {
+  const avgEq = out.rows.reduce((s, r) => s + r.eq, 0) / Math.max(1, out.rows.length);
+  const byRole = role => picks.find(p => p.role === role);
+  const core = byRole("Core equity"), sat = byRole("Second equity");
+  const liq = byRole("Liquidity debt"), cdebt = byRole("Core debt");
+  const w = [];
+  if (core && sat) { w.push([core, 0.6 * avgEq], [sat, 0.4 * avgEq]); }
+  else if (core) w.push([core, avgEq]);
+  if (liq && cdebt) { w.push([liq, 0.5 * (1 - avgEq)], [cdebt, 0.5 * (1 - avgEq)]); }
+  else if (liq || cdebt) w.push([liq || cdebt, 1 - avgEq]);
+  const worst = w.reduce((s, [p, x]) => s + x * (p.f.mdd5 || 0), 0);
+  const houses = {};
+  picks.forEach(p => { houses[p.f.amc] = (houses[p.f.amc] || 0) + 1; });
+  const shared = Object.keys(houses).filter(k => houses[k] > 1);
+  const lines = [
+    `Equity ${Math.round(avgEq * 100)}%, debt ${Math.round((1 - avgEq) * 100)}% (average across goals).`,
+    `Worst-case fall if every fund fell as far as it has in its worst period: about ${worst.toFixed(1)}% of the portfolio. This is a stress figure, not a forecast.`,
+  ];
+  if (shared.length) lines.push(`Two or more funds from the same fund house: ${shared.join(", ")}. Check whether that is intended.`);
+  const cats = {};
+  picks.forEach(p => { cats[p.f.cat.id] = (cats[p.f.cat.id] || 0) + 1; });
+  const dupCats = Object.keys(cats).filter(k => cats[k] > 1);
+  if (dupCats.length) lines.push(`Two or more funds in the same category: ${dupCats.join(", ")}. They are likely to hold similar stocks.`);
+  lines.push("Overlap here is a warning only. It is based on fund house and category, not on what the funds hold.");
+  return lines;
+}
+
+async function renderShortlist(out) {
+  const box = $("shortlist");
+  try {
+    const schemes = await loadSchemes();
+    const list = scored(schemes);
+    const on = optionsOn();
+    const picks = buildPlan(out, list, on);
+    const n = picks.length;
+    const countNote = n === 0 ? ""
+      : n < 4 ? `<p class="muted">${n} fund${n === 1 ? "" : "s"}: a simple plan. Fewer than the usual 4 to 6 because the goals need fewer roles.</p>`
+      : n <= 6 ? `<p class="muted">${n} funds, within the usual 4 to 6.</p>`
+      : `<p class="muted">${n} funds, above the usual 4 to 6. Each one is needed by at least one goal (see "Used for").</p>`;
+    const check = n ? `<div class="muted" style="margin:6px 0">${portfolioCheck(picks, out).map(esc).join("<br>")}</div>` : "";
+    box.innerHTML = (n ? countNote + check + fundRowsFull(picks) : `<span class="muted">No funds match the goals entered.</span>`) + coverageHtml(schemes);
+  } catch (e) {
+    box.innerHTML = `<span class="muted">Could not load data/schemes.json (${esc(e.message)}). Open this page from the GitHub Pages link.</span>`;
+  }
+}
+
+
+loadSchemes().catch(() => {});
+</script>
+</body>
+</html>

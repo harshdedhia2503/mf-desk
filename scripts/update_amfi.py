@@ -192,7 +192,7 @@ def returns_for(code, latest_nav, latest_date):
             out.update(avail_stats(entries, latest_date, latest_nav))
             out.update(inception_stats(entries, latest_nav, latest_date))
             # Rolling 3-year returns ending 12 and 24 months ago, so ranking is not based on one window
-            for lag in (12, 24):
+            for lag in (12, 24, 36, 48):
                 end = months_before(latest_date, lag)
                 v_end = nav_on_or_before(entries, end)
                 v_start = nav_on_or_before(entries, years_before(end, 3))

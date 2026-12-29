@@ -94,6 +94,14 @@ def parse_entries(raw):
     return out
 
 
+SKIP_PRED = re.compile(r"index|etf|fof|fund of funds|passive|sector|thematic|debt|gilt|bond|liquid|overnight|money|arbitrage|hybrid|balanced|multi asset|dynamic|conservative|gold|silver|international|overseas|nasdaq|fixed|maturity|income", re.I)
+
+
+def pred_candidate(scheme_name):
+    n = (scheme_name or "").lower()
+    return ("regular" in n and "growth" in n and "direct" not in n and not SKIP_PRED.search(n))
+
+
 def find_predecessor(scheme_name, code, cur_start):
     """Finds an earlier scheme code for the same fund (regular growth, same name), whose record runs into the current one.
     Returns (start_date, code, entries) or None."""
@@ -233,8 +241,10 @@ def returns_for(code, latest_nav, latest_date):
             entries.sort(reverse=True)
             pred_code = None
             cur_start = min((d for d, _ in entries), default=None)
-            if cur_start and cur_start > years_before(latest_date, 5) + dt.timedelta(days=60):
-                pred = find_predecessor((data.get("meta") or {}).get("scheme_name") or "", code, cur_start)
+            meta_now = (data.get("meta") or {}).get("scheme_name") or ""
+            # Only active equity regular growth funds at least 3 years old under this code are checked
+            if cur_start and years_before(latest_date, 5) + dt.timedelta(days=60) < cur_start <= years_before(latest_date, 3) and pred_candidate(meta_now):
+                pred = find_predecessor(meta_now, code, cur_start)
                 if pred:
                     pred_code = pred[1]
                     merged = {d: v for d, v in pred[2]}
@@ -248,7 +258,7 @@ def returns_for(code, latest_nav, latest_date):
             out.update(risk_stats(entries, latest_date))
             out.update(avail_stats(entries, latest_date, latest_nav))
             out.update(inception_stats(entries, latest_nav, latest_date))
-            # Rolling 3-year returns ending 12 and 24 months ago, so ranking is not based on one window
+            # Rolling 3-year returns ending 12, 24, 36 and 48 months ago
             for lag in (12, 24, 36, 48):
                 end = months_before(latest_date, lag)
                 v_end = nav_on_or_before(entries, end)
@@ -286,7 +296,9 @@ def main():
     with_r1 = sum(1 for r in results.values() if r.get("r1") is not None)
     with_r3 = sum(1 for r in results.values() if r.get("r3") is not None)
     with_r10 = sum(1 for r in results.values() if r.get("r10") is not None)
+    linked = sum(1 for r in results.values() if r.get("predecessorCode"))
     print(f"returns available: 1y for {with_r1}, 3y for {with_r3}, 10y for {with_r10} of {len(codes)} schemes")
+    print(f"funds linked to an earlier scheme code: {linked}")
 
     schemes = []
     for code, row in now.items():

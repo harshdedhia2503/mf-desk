@@ -11,10 +11,13 @@ import json
 import pathlib
 import re
 import time
+import urllib.parse
 import urllib.request
 
 NAV_LATEST = "https://portal.amfiindia.com/spages/NAVAll.txt"
 HISTORY = "https://api.mfapi.in/mf/{}"
+SEARCH = "https://api.mfapi.in/mf/search?q={}"
+STOP = {"fund", "plan", "growth", "regular", "direct", "option", "scheme", "the", "of", "and"}
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36",
     "Accept": "application/json,text/plain,*/*",
@@ -76,6 +79,51 @@ def parse_latest(text):
             "nav": nav, "navDate": fields[di],
         }
     return rows
+
+
+def parse_entries(raw):
+    out = []
+    for e in raw or []:
+        try:
+            d = dt.datetime.strptime(e["date"], "%d-%m-%Y").date()
+            v = float(e["nav"])
+            if v > 0:
+                out.append((d, v))
+        except (KeyError, ValueError):
+            continue
+    return out
+
+
+def find_predecessor(scheme_name, code, cur_start):
+    """Finds an earlier scheme code for the same fund (regular growth, same name), whose record runs into the current one.
+    Returns (start_date, code, entries) or None."""
+    toks = [t for t in re.findall(r"[a-z0-9]+", (scheme_name or "").lower()) if t not in STOP]
+    if len(toks) < 2:
+        return None
+    try:
+        res = json.loads(get(SEARCH.format(urllib.parse.quote(" ".join(toks[:3])))))
+    except Exception:
+        return None
+    best = None
+    for item in res or []:
+        nm = (item.get("schemeName") or "").lower()
+        c = str(item.get("schemeCode"))
+        if c == str(code) or "regular" not in nm or "growth" not in nm or "direct" in nm:
+            continue
+        if re.search(r"idcw|dividend|bonus|payout|reinvest", nm) or not all(t in nm for t in toks[:2]):
+            continue
+        try:
+            ents = parse_entries(json.loads(get(HISTORY.format(c))).get("data", []))
+        except Exception:
+            continue
+        if not ents:
+            continue
+        start = min(d for d, _ in ents)
+        end = max(d for d, _ in ents)
+        if start < cur_start - dt.timedelta(days=180) and end >= cur_start - dt.timedelta(days=30):
+            if best is None or start < best[0]:
+                best = (start, c, ents)
+    return best
 
 
 def years_before(d, y):
@@ -183,6 +231,15 @@ def returns_for(code, latest_nav, latest_date):
                 except (KeyError, ValueError):
                     continue
             entries.sort(reverse=True)
+            pred_code = None
+            cur_start = min((d for d, _ in entries), default=None)
+            if cur_start and cur_start > years_before(latest_date, 5) + dt.timedelta(days=60):
+                pred = find_predecessor((data.get("meta") or {}).get("scheme_name") or "", code, cur_start)
+                if pred:
+                    pred_code = pred[1]
+                    merged = {d: v for d, v in pred[2]}
+                    merged.update({d: v for d, v in entries})
+                    entries = sorted(merged.items(), reverse=True)
             out = {}
             for y in PERIODS:
                 target = years_before(latest_date, y)
@@ -199,6 +256,7 @@ def returns_for(code, latest_nav, latest_date):
                 out[f"r3_{lag}"] = cagr_pct(v_end, v_start, 3)
             meta_name = (data.get("meta") or {}).get("scheme_name") or ""
             out["fullName"] = meta_name.strip()
+            out["predecessorCode"] = pred_code
             return out
         except Exception:
             if attempt == 1:

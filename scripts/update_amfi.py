@@ -95,6 +95,8 @@ def parse_entries(raw):
 
 
 SKIP_PRED = re.compile(r"index|etf|fof|fund of funds|passive|sector|thematic|debt|gilt|bond|liquid|overnight|money|arbitrage|hybrid|balanced|multi asset|dynamic|conservative|gold|silver|international|overseas|nasdaq|fixed|maturity|income", re.I)
+
+
 def pred_candidate(scheme_name):
     n = (scheme_name or "").lower()
     return ("regular" in n and "growth" in n and "direct" not in n and not SKIP_PRED.search(n))
@@ -136,9 +138,12 @@ def find_predecessor(scheme_name, code, cur_start, cur_entries):
             continue
         start = min(d for d, _ in ents)
         end = max(d for d, _ in ents)
-        if start < cur_start - dt.timedelta(days=180) and end >= cur_start - dt.timedelta(days=30):
-            if same_fund_history(ents, cur_entries) and (best is None or start < best[0]):
+        if start < cur_start - dt.timedelta(days=180):
+            overlap_ok = end >= cur_start - dt.timedelta(days=30) and same_fund_history(ents, cur_entries)
+            adjacent_ok = cur_start - dt.timedelta(days=60) <= end <= cur_start + dt.timedelta(days=30)
+            if (overlap_ok or adjacent_ok) and (best is None or start < best[0]):
                 best = (start, c, ents)
+                print(f"  linked {code} ({scheme_name[:45]}) to earlier code {c} [{nm[:60]}] via {'overlap' if overlap_ok else 'adjacent dates'}", flush=True)
     return best
 
 
@@ -266,7 +271,7 @@ def returns_for(code, latest_nav, latest_date):
             out.update(risk_stats(entries, latest_date))
             out.update(avail_stats(entries, latest_date, latest_nav))
             out.update(inception_stats(entries, latest_nav, latest_date))
-            # Rolling 3-year returns ending 12 and 24 months ago, so ranking is not based on one window
+            # Rolling 3-year returns ending 12, 24, 36 and 48 months ago
             for lag in (12, 24, 36, 48):
                 end = months_before(latest_date, lag)
                 v_end = nav_on_or_before(entries, end)
@@ -304,7 +309,9 @@ def main():
     with_r1 = sum(1 for r in results.values() if r.get("r1") is not None)
     with_r3 = sum(1 for r in results.values() if r.get("r3") is not None)
     with_r10 = sum(1 for r in results.values() if r.get("r10") is not None)
+    linked = sum(1 for r in results.values() if r.get("predecessorCode"))
     print(f"returns available: 1y for {with_r1}, 3y for {with_r3}, 10y for {with_r10} of {len(codes)} schemes")
+    print(f"funds linked to an earlier scheme code: {linked}")
 
     schemes = []
     for code, row in now.items():
